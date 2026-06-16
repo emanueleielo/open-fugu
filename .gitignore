@@ -1,0 +1,52 @@
+# ───────────────────────────── SECRETS (NEVER COMMIT) ─────────────────────────────
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+credentials*.json
+
+# ───────────────── INTERNAL PLANNING — NOT for the public repo ─────────────────
+_internal/
+*.internal.md
+
+# ───────────── LOCAL SCRATCH / LOGS — infra details (pod IPs, local paths, wheels), not for OSS ─────────────
+scratchpad/
+*.log
+
+# ───────────── RAW DATASETS — do NOT redistribute (loaders only) ─────────────
+data/
+datasets/raw/
+*.parquet
+
+# ────────── ROLLOUT TRACES / CLOSED-MODEL OUTPUTS — ToS risk, never publish ──────────
+traces/
+rollouts/
+*.rollout.jsonl
+*.trace.jsonl
+
+# ───────────────── MODEL CHECKPOINTS / LARGE ARTIFACTS ─────────────────
+checkpoints/
+*.safetensors
+*.bin
+*.pt
+wandb/
+runs/
+
+# ───────────────────────────── PYTHON ─────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# ───────────────────────────── OS / EDITOR ─────────────────────────────
+.DS_Store
+.vscode/
+.idea/

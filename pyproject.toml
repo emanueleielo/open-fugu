@@ -1,0 +1,54 @@
+[project]
+name = "open-fugu"
+version = "0.1.0"
+description = "Open-source replication of Sakana AI's Fugu (TRINITY + Conductor) — learned multi-agent LLM coordination, built on LangChain / LangGraph."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [{ name = "open-fugu contributors" }]
+keywords = ["langchain", "langgraph", "llm", "multi-agent", "reinforcement-learning", "agents", "routing"]
+
+# Core deps run anywhere (incl. macOS, no GPU). Heavy training deps live in [train] (RunPod GPU only).
+dependencies = [
+  "langchain-core>=0.3",
+  "langgraph>=0.2",
+  "langchain-openai>=0.2",       # also drives OpenRouter via base_url (reliable timeouts; ChatOpenRouter hangs)
+  "httpx>=0.27",
+  "pydantic>=2",
+  "python-dotenv>=1",
+  "tenacity>=8",
+  "datasets>=2",
+  "sympy>=1.12",
+  "math-verify>=0.9",            # symbolic/numeric answer equivalence (math/AIME)
+  "antlr4-python3-runtime==4.13.2",  # pinned: math-verify's latex parser needs this exact line
+]
+
+[project.optional-dependencies]
+# Installed on the RunPod GPU box, NOT locally on macOS.
+train = [
+  "torch",
+  "transformers>=4.44",
+  "trl>=0.11",
+  "peft>=0.13",
+  "accelerate>=0.34",
+  "cma>=3.3",
+  "wandb>=0.18",
+]
+serve = ["vllm"]
+# Optional: route frontier workers through your own provider keys instead of OpenRouter.
+direct = ["langchain", "langchain-anthropic", "langchain-google-genai"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/emanueleielo/open-fugu"
+Repository = "https://github.com/emanueleielo/open-fugu"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/open_fugu"]
+
+[tool.ruff]
+line-length = 100
