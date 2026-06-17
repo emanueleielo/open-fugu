@@ -15,6 +15,9 @@ Phase 7's CMA-ES can optimize them.
 """
 from __future__ import annotations
 
+import os
+import threading
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -23,6 +26,14 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from open_fugu.device import get_device
 
 ROLES: tuple[str, str, str] = ("thinker", "worker", "verifier")
+
+# Cap concurrent coordinator GPU forwards. The eval runs `decide()` from many
+# worker threads at once (16-way); each forward's transient activations are small
+# but unbounded concurrency lets peak VRAM creep until CUDA OOM on a 24 GB card.
+# A bounded semaphore caps the simultaneous forwards (hence peak VRAM) without
+# changing any result — it only serializes GPU access. The coordinator forward is
+# fast (~0.1 s), so a small cap is not a throughput bottleneck for the API-bound run.
+_GPU_FWD_SEM = threading.BoundedSemaphore(int(os.getenv("FUGU_GPU_FWD_CONCURRENCY", "4")))
 
 
 class SVFLinear(nn.Module):
@@ -125,10 +136,22 @@ class TrinityCoordinator(nn.Module):
             messages, tokenize=False, add_generation_prompt=True
         )
         inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device_)
-        out = self.base(**inputs)
-        h = out.hidden_states[-1][0, -1, :]  # penultimate-token state, last layer
-        logits = self.head(h)
-        return logits[: self.n_models], logits[self.n_models :]
+        # Run the INNER transformer (not the full CausalLM) and read last_hidden_state:
+        #  - the CausalLM LM head would materialize a (1, seq_len, vocab≈151k) logits
+        #    tensor (~1.2 GB/call on long prompts);
+        #  - `use_cache=False` skips the past-key-values KV cache (useless for a single
+        #    forward) whose GPU tensors otherwise linger per call and, under 16-way
+        #    concurrency, creep VRAM to OOM;
+        #  - `output_hidden_states=False` avoids retaining all 28 layers' states.
+        # `last_hidden_state[0,-1]` is the final-layer post-norm state, numerically
+        # IDENTICAL to the full model's `hidden_states[-1]` (verified max abs diff 0.0),
+        # so routing decisions are unchanged. The semaphore bounds concurrent forwards
+        # so peak VRAM stays flat. All four are inference-only / fidelity-neutral.
+        with _GPU_FWD_SEM:
+            out = self.base.model(**inputs, use_cache=False, output_hidden_states=False)
+            h = out.last_hidden_state[0, -1, :]  # last-token, last layer
+            logits = self.head(h)
+            return logits[: self.n_models], logits[self.n_models :]
 
     def decide(self, text: str) -> tuple[int, str]:
         """Argmax decision: (model_index, role_name)."""
