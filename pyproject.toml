@@ -37,6 +37,7 @@ train = [
 serve = ["vllm"]
 # Optional: route frontier workers through your own provider keys instead of OpenRouter.
 direct = ["langchain", "langchain-anthropic", "langchain-google-genai"]
+viz = ["matplotlib>=3.7"]  # scripts/plot_eval.py — summary chart of a Phase-8 run
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.urls]
