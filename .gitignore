@@ -16,7 +16,9 @@ scratchpad/
 *.log
 
 # ───────────── RAW DATASETS — do NOT redistribute (loaders only) ─────────────
-data/
+# Root-anchored: ignores the repo-root data/ (downloaded batches) but NOT the
+# source package src/open_fugu/data/ (loaders/schema/build — must be tracked).
+/data/
 datasets/raw/
 *.parquet
 
