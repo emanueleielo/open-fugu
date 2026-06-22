@@ -28,8 +28,7 @@ reproduces both coordinators from Sakana's research:
   roles (Thinker / Worker / Verifier) over a cyclic multi-turn loop.
 
 Both are built as **LangGraph** graphs and route over a pool of open + closed workers.
-open-fugu adds a **cost-aware reward** so the coordinator learns to prefer cheaper models
-when they're good enough — giving you a tunable accuracy/cost frontier.
+The reward is **pure task accuracy**, faithful to the papers.
 
 ## Why LangGraph?
 
@@ -40,15 +39,39 @@ a clean, idiomatic LangGraph reference implementation for *learned* multi-agent 
 ## Quickstart
 
 ```bash
-pip install open-fugu
-cp .env.example .env   # add your OPENROUTER_API_KEY (and optional direct keys)
+git clone https://github.com/<your-org>/open-fugu && cd open-fugu
+pip install -e ".[train]"          # core + torch/transformers/cma for TRINITY
+cp .env.example .env               # add your OPENROUTER_API_KEY (+ optional direct keys)
+
+python scripts/run_trinity_poc.py  # train the 0.6B coordinator (CMA-ES)
+python scripts/run_eval.py         # held-out eval: coordinator vs its pool + oracle
 ```
 
-> Full training/eval docs in [`docs/`](docs/). Pre-trained checkpoints on Hugging Face.
+Benchmarks are pulled from Hugging Face at runtime by the loaders (no data is
+redistributed); GPQA-Diamond needs a gated-dataset `HF_TOKEN`.
+
+## Results
+
+On held-out problems the trained **TRINITY** coordinator is compared against each
+individual worker in its pool and the per-question-best **oracle** (the papers'
+core claim). With an all-cheap 8-model pool, in our own harness:
+
+| Track | Coordinator | Best single worker | Oracle |
+|---|---|---|---|
+| **OOD** (zero-shot: GPQA-D, AIME, BigCodeBench) | **0.540** ✅ beats every worker | 0.498 | 0.694 |
+| **in-distribution** (MATH-500, MMLU, LiveCodeBench, RLPR) | 0.518 | 0.525 | 0.669 |
+
+![TRINITY coordinator vs pool vs oracle](assets/eval_summary.png)
+
+On the zero-shot **OOD** track the coordinator beats every worker; in-distribution
+it ties the single best worker (and beats the other seven). This demonstrates the
+*method* on an affordable pool — not a SOTA number (the papers' pools are frontier
+models). Reproduce with `scripts/run_eval.py` → `scripts/plot_eval.py`.
 
 ## Status
 
-🚧 Early development — see the roadmap. Core scaffold + cost-aware training in progress.
+🚧 Early development. **TRINITY**: coordinator + cyclic loop + CMA-ES training +
+held-out eval — done. **Conductor**: scaffold done, GRPO training loop in progress.
 
 ---
 

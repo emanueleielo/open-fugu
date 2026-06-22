@@ -1,12 +1,9 @@
-"""TRINITY CMA-ES fitness: STEP 1 = pure accuracy (faithful to paper).
+"""TRINITY CMA-ES fitness: pure task accuracy (faithful to paper).
 
-Paper §4 / STEP 1: the fitness is R∈{0,1} accuracy averaged over the
-evaluation batch and, for noise reduction, over m independent replicas
-(worker calls are stochastic — same params may score differently across
-runs, so the paper averages over m rollouts).
-
-STEP 2 (cost-aware fitness with a λ·cost penalty term) is deferred.
-No implementation here; see Phase 8 / Step 2 discussion in the design doc.
+Paper §4: the fitness is R∈{0,1} accuracy averaged over the evaluation
+batch and, for noise reduction, over m independent replicas (worker calls
+are stochastic — same params may score differently across runs, so the
+paper averages over m rollouts).
 
 Note for callers: CMA-ES *minimises* the objective. `make_fitness` returns
 ACCURACY (higher = better). The Phase 7.2 training loop is responsible for

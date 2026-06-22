@@ -1,4 +1,4 @@
-"""Evaluation harness: held-out benchmarks, baselines, accuracy/cost Pareto."""
+"""Evaluation harness: held-out benchmarks, coordinator-vs-pool baselines."""
 from __future__ import annotations
 
 from open_fugu.eval.math_mcq import verify_math, verify_mcq

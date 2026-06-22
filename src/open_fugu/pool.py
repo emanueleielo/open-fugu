@@ -4,7 +4,7 @@ Each worker can be reached either via a direct provider key OR via OpenRouter
 (which proxies Anthropic/OpenAI/Google too). The worker layer (workers/) picks
 the backend at runtime based on which keys are present in .env.
 
-Prices are USD per 1M tokens (input, output), used by the cost-aware reward.
+Prices are USD per 1M tokens (input, output), used for $ spend reporting.
 Model ids verified 2026-06-23 against OpenRouter/provider APIs (see _internal/PLAN.md §4.1).
 """
 from __future__ import annotations
@@ -89,5 +89,5 @@ def max_tokens_for(domain: str) -> int:
 
 
 def call_cost_usd(spec: WorkerSpec, tokens_in: int, tokens_out: int) -> float:
-    """USD cost of a single worker call — feeds the cost-aware reward."""
+    """USD cost of a single worker call — for $ spend tracking/reporting."""
     return tokens_in * spec.price_in / 1e6 + tokens_out * spec.price_out / 1e6
