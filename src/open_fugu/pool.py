@@ -5,7 +5,8 @@ Each worker can be reached either via a direct provider key OR via OpenRouter
 the backend at runtime based on which keys are present in .env.
 
 Prices are USD per 1M tokens (input, output), used for $ spend reporting.
-Model ids verified 2026-06-23 against OpenRouter/provider APIs (see _internal/PLAN.md §4.1).
+Pool selected 2026-06-28 via greedy marginal oracle on probe results (reliable_curve
+saturated at step 4 — see _internal/PLAN.md §4.2).
 """
 from __future__ import annotations
 
@@ -34,37 +35,22 @@ class WorkerSpec(BaseModel):
     note: str = ""
 
 
-# 8-model pool — all SMALL, RECENT, CHEAP open models via OpenRouter. No direct
-# provider accounts (Anthropic/OpenAI) → no per-account ban/abuse-flag risk; the whole
-# pure-accuracy POC runs in a few $. Diverse by family (DeepSeek/Qwen/Mistral/NVIDIA/
-# InclusionAI/Google/IBM) and size (4B → 30B-MoE) so the coordinator has a MEANINGFUL
-# routing choice (easy task → small/cheap, hard task → bigger). or_provider=None →
-# OpenRouter auto-routes with fallbacks. All validated 2026-06-25: reliable, fast, concise.
+# 4-model pool — selected empirically by greedy marginal oracle (probe 2026-06-28).
+# All via OpenRouter (or_provider=None → auto-route with fallbacks). No direct
+# provider accounts needed. Diverse by family and size; reliable_curve saturated at 4.
 POOL: list[WorkerSpec] = [
-    WorkerSpec(id="deepseek",    tier=Tier.OPEN, direct_provider=None, direct_model=None,
-               openrouter_model="deepseek/deepseek-v4-flash", price_in=0.09, price_out=0.18,
-               note="DeepSeek V4 Flash (new, 1M ctx; ~2.5s, concise)"),
-    WorkerSpec(id="qwen",        tier=Tier.OPEN, direct_provider=None, direct_model=None,
-               openrouter_model="qwen/qwen3-30b-a3b-instruct-2507", price_in=0.048, price_out=0.193,
-               note="Qwen3-30B-A3B instruct (MoE ~3B active; new, ~2.7s, non-thinking variant)"),
-    WorkerSpec(id="mistral",     tier=Tier.OPEN, direct_provider=None, direct_model=None,
-               openrouter_model="mistralai/mistral-small-3.2-24b-instruct", price_in=0.075, price_out=0.20,
-               note="Mistral Small 3.2 24B (capable, ~4s)"),
-    WorkerSpec(id="nemotron",    tier=Tier.OPEN, direct_provider=None, direct_model=None,
-               openrouter_model="nvidia/nemotron-3-nano-30b-a3b", price_in=0.05, price_out=0.20,
-               note="NVIDIA Nemotron 3 Nano 30B-A3B (MoE, new, ~2.8s)"),
-    WorkerSpec(id="ling",        tier=Tier.OPEN, direct_provider=None, direct_model=None,
-               openrouter_model="inclusionai/ling-2.6-flash", price_in=0.01, price_out=0.03,
-               note="InclusionAI Ling 2.6 Flash (ultra-cheap, ~1.3s)"),
-    WorkerSpec(id="gemma-large", tier=Tier.OPEN, direct_provider=None, direct_model=None,
-               openrouter_model="google/gemma-3-12b-it", price_in=0.05, price_out=0.15,
-               note="Gemma 3 12B (~3s)"),
-    WorkerSpec(id="gemma-small", tier=Tier.OPEN, direct_provider=None, direct_model=None,
-               openrouter_model="google/gemma-3-4b-it", price_in=0.05, price_out=0.10,
-               note="Gemma 3 4B (small/cheap target for easy tasks → size diversity)"),
-    WorkerSpec(id="granite",     tier=Tier.OPEN, direct_provider=None, direct_model=None,
-               openrouter_model="ibm-granite/granite-4.1-8b", price_in=0.05, price_out=0.10,
-               note="IBM Granite 4.1 8B (new, ~1.3s)"),
+    WorkerSpec(id="gpt-oss-20b",  tier=Tier.OPEN, direct_provider=None, direct_model=None,
+               openrouter_model="openai/gpt-oss-20b", price_in=0.03, price_out=0.14,
+               note="OpenAI GPT-OSS 20B (acc=0.704, best single model in probe)"),
+    WorkerSpec(id="mistral-24b",  tier=Tier.OPEN, direct_provider=None, direct_model=None,
+               openrouter_model="mistralai/mistral-small-24b-instruct-2501", price_in=0.05, price_out=0.08,
+               note="Mistral Small 24B Instruct 2501 (acc=0.481, diverse family)"),
+    WorkerSpec(id="llama-70b",    tier=Tier.OPEN, direct_provider=None, direct_model=None,
+               openrouter_model="meta-llama/llama-3.3-70b-instruct", price_in=0.10, price_out=0.32,
+               note="Llama 3.3 70B Instruct (acc=0.537, large open weights)"),
+    WorkerSpec(id="gpt-oss-120b", tier=Tier.OPEN, direct_provider=None, direct_model=None,
+               openrouter_model="openai/gpt-oss-120b", price_in=0.03, price_out=0.15,
+               note="OpenAI GPT-OSS 120B (acc=0.630, high-capacity slot)"),
 ]
 
 POOL_BY_ID: dict[str, WorkerSpec] = {w.id: w for w in POOL}
@@ -75,10 +61,9 @@ POOL_BY_ID: dict[str, WorkerSpec] = {w.id: w for w in POOL}
 # explanation; math worker solutions observed 400-800 tokens). Sized to avoid
 # truncating a correct answer (which would pollute the training/eval signal).
 MAX_TOKENS_BY_DOMAIN: dict[str, int] = {
-    "code": 2048,       # full programs (LiveCodeBench/BigCodeBench)
-    "math": 1024,       # short gold answer, but the worker shows its working
-    "reasoning": 1024,  # free-form (RLPR)
-    "knowledge": 512,   # MCQ: a letter + a brief justification
+    "code": 2048,      # full programs (LiveCodeBench/BigCodeBench)
+    "math": 1024,      # short gold answer, but the worker shows its working
+    "knowledge": 512,  # MCQ: a letter + a brief justification
 }
 _DEFAULT_MAX_TOKENS = 1024
 

@@ -20,8 +20,8 @@ from open_fugu.data.schema import Problem, Split
 # Default data output directory (gitignored by .gitignore: data/)
 _DATA_DIR = REPO_ROOT / "data"
 
-# POC mix: 4 paper training domains — math, knowledge, code, reasoning
-_DEFAULT_SOURCES = ["math500", "mmlu", "livecodebench", "rlpr"]
+# POC mix: 3 training domains — math, code, knowledge (RLPR dropped: free-form not rule-verifiable)
+_DEFAULT_SOURCES = ["math500", "mmlu", "livecodebench"]
 _DEFAULT_LIMIT = 200
 
 
@@ -157,7 +157,7 @@ def main() -> None:
         "--sources",
         type=str,
         default=",".join(_DEFAULT_SOURCES),
-        help="Comma-separated source names (default: math500,mmlu,livecodebench,rlpr)",
+        help="Comma-separated source names (default: math500,mmlu,livecodebench)",
     )
     args = parser.parse_args()
 

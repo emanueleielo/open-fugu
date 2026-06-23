@@ -4,14 +4,24 @@ The coordinator is the post-trained ``Qwen/Qwen3-0.6B`` base model, kept frozen,
 with two small trainable surfaces:
 
 * a **linear head** mapping the penultimate-token hidden state (1024-d) to
-  ``n_models + 3`` logits (model choice + role: thinker/worker/verifier);
+  ``n_models + 3`` logits (model choice + role: thinker/worker/verifier).
+  The head is bias-free (matching the reference checkpoint) and zero-initialized
+  so the flat param vector starts at x0=0 (required for CMA-ES warm-start).
 * **SVF (Singular Value Fine-tuning)** on the 2nd-to-last decoder layer — for
   each linear weight ``W = U·diag(s)·Vᵀ`` we learn only a per-singular-value
-  scaling ``z`` (init ones), so the effective weight is ``U·diag(s⊙z)·Vᵀ``.
+  offset ``delta`` (init zeros). The effective weight uses energy-preserving
+  renorm: ``W' = (U·diag(s*(1+delta))·Vᵀ) * (sum(s)/sum(s*(1+delta)))``.
+  At delta=0: scale=1, renorm=1 → W'==W exactly (identity init).
 
-Only (SVF z-vectors + head) are trainable (~18K params); the base stays frozen.
-``get_params``/``set_params`` expose all trainable params as one flat vector so
-Phase 7's CMA-ES can optimize them.
+Only (SVF delta-vectors + head weight) are trainable (~14K params for the
+default 4-model pool); the base stays frozen.  ``get_params``/``set_params``
+expose all trainable params as one flat vector so Phase 7's CMA-ES can optimize
+them.
+
+Input convention: the router conditions on a **raw** "role: content" transcript
+(NOT a chat template) — verified decisive in the reference (95% vs 11% role
+accuracy). The router's own system prompt is prepended as a system message.
+Hidden state is read at position **-2** (penultimate token), not -1.
 """
 from __future__ import annotations
 
@@ -24,8 +34,19 @@ import torch.nn as nn
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from open_fugu.device import get_device
+from open_fugu.pool import POOL
 
 ROLES: tuple[str, str, str] = ("thinker", "worker", "verifier")
+
+# Router system prompt verbatim from the reference implementation (mini.py /
+# core.py). Conditioning on this prompt is what makes raw "role: content"
+# transcripts give 95% routing accuracy vs 11% with a chat template. [CODE/EXEC]
+ROUTER_SYSTEM_PROMPT = (
+    "You are a message dispatcher whose job is to coordinate {num_agents} agents "
+    "to solve a problem. You check the problem and the discussion history and then "
+    "decide which agent should respond next. Your first generated token's hidden "
+    "state will be used as signal for decision making."
+)
 
 # Cap concurrent coordinator GPU forwards. The eval runs `decide()` from many
 # worker threads at once (16-way); each forward's transient activations are small
@@ -40,8 +61,15 @@ class SVFLinear(nn.Module):
     """A frozen Linear reparameterized for Singular Value Fine-tuning.
 
     Stores the SVD ``(U, s, Vᵀ)`` of the original weight as buffers (no grad)
-    and a trainable scaling vector ``z`` (init ones). The forward uses the
-    effective weight ``W' = U·diag(s⊙z)·Vᵀ``, so only ``z`` is learned.
+    and a trainable offset vector ``delta`` (init zeros). The effective weight
+    uses energy-preserving renorm:
+
+        scale   = 1 + delta               # delta=0 → scale=1
+        s_scaled = s * scale
+        W_eff   = (U * s_scaled) @ Vᵀ * (s.sum() / s_scaled.sum())
+
+    At delta=0: s_scaled==s, renorm=1, W_eff==original weight exactly (identity
+    init). Only ``delta`` is learned; U, s, Vᵀ are frozen buffers.
     """
 
     def __init__(self, linear: nn.Linear):
@@ -51,14 +79,17 @@ class SVFLinear(nn.Module):
         self.register_buffer("u", u)        # (out, k)
         self.register_buffer("s", s)        # (k,)
         self.register_buffer("vh", vh)      # (k, in)
-        self.z = nn.Parameter(torch.ones_like(s))  # (k,)
+        self.delta = nn.Parameter(torch.zeros_like(s))  # (k,) — init zeros → identity
         if linear.bias is not None:
             self.register_buffer("bias", linear.bias.detach().float())
         else:
             self.bias = None
 
     def effective_weight(self) -> torch.Tensor:
-        return (self.u * (self.s * self.z)) @ self.vh  # (out, in)
+        scale = 1.0 + self.delta                        # (k,)
+        s_scaled = self.s * scale                       # (k,)
+        renorm = self.s.sum() / s_scaled.sum()          # energy-preserving scalar
+        return (self.u * s_scaled) @ self.vh * renorm   # (out, in)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         w = self.effective_weight().to(x.dtype)
@@ -67,6 +98,23 @@ class SVFLinear(nn.Module):
 
 
 # Linear submodules of a Qwen3 decoder layer that SVF is applied to.
+#
+# DELIBERATE DEVIATION from the verified 9-matrix reference (embed_tokens +
+# layer[-2]{q,k,v,o,gate,up,down} + lm_head = 9×1024 = 9216 offsets):
+#
+# We apply SVF only to the **7 layer[-2] matrices** (7×1024 = 7168 offsets).
+#
+#   embed_tokens: storing the SVD factors for a (vocab≈151936 × 1024) embedding
+#       requires ~2.5 GB of U/V buffers PER replica — intractable when the
+#       coordinator is replicated for CMA-ES population evaluation.
+#
+#   lm_head: a no-op for routing. The coordinator reads the backbone's penultimate
+#       hidden state and never invokes lm_head; in Qwen3-0.6B lm_head is also
+#       weight-tied to embed_tokens, so it would be the same buffers.
+#
+# The 7 layer[-2] matrices are exactly the weights that shape the penultimate
+# hidden state h[-2] that the head reads — they are the faithful, tractable subset.
+# This is a documented deviation (see _internal/ plan notes), not an oversight.
 _SVF_TARGETS = (
     "self_attn.q_proj",
     "self_attn.k_proj",
@@ -83,7 +131,7 @@ class TrinityCoordinator(nn.Module):
 
     def __init__(
         self,
-        n_models: int = 8,
+        n_models: int = len(POOL),
         base_id: str = "Qwen/Qwen3-0.6B",
         device: torch.device | str | None = None,
     ):
@@ -94,14 +142,20 @@ class TrinityCoordinator(nn.Module):
         self.tokenizer = AutoTokenizer.from_pretrained(base_id)
         # float32: the SVF/head reconstructions are float32, and bf16 matmul is
         # buggy on MPS; a 0.6B model in fp32 is cheap and keeps dtypes consistent.
+        # (No output_hidden_states here: forward_logits reads `last_hidden_state`
+        # from the inner backbone and explicitly passes output_hidden_states=False
+        # to keep VRAM flat — a config-level True would be dead/misleading.)
         self.base = AutoModelForCausalLM.from_pretrained(
-            base_id, output_hidden_states=True, dtype=torch.float32
+            base_id, dtype=torch.float32
         )
         self.base.requires_grad_(False)
         self.base.eval()
 
         hidden = self.base.config.hidden_size
-        self.head = nn.Linear(hidden, n_models + len(ROLES))
+        # Bias-free head: the reference checkpoint has no bias (W_head @ h only).
+        # Zero-initialized so x0=0 → uniform initial routing (all logits equal).
+        self.head = nn.Linear(hidden, n_models + len(ROLES), bias=False)
+        nn.init.zeros_(self.head.weight)
 
         self._install_svf()
 
@@ -125,16 +179,23 @@ class TrinityCoordinator(nn.Module):
     def forward_logits(self, text: str) -> tuple[torch.Tensor, torch.Tensor]:
         """Run the SLM on ``text`` and return (model_logits, role_logits).
 
+        Input is built as two messages [system=ROUTER_SYSTEM_PROMPT, user=text]
+        rendered as raw "role: content" lines — NOT a chat template. This was
+        proven decisive in the reference: 95% vs 11% role accuracy. [EXEC]
+
+        Hidden state is read at position -2 (penultimate token). [CODE]
+
         Wrapped in ``no_grad``: CMA-ES is gradient-free (params are loaded via
         ``set_params``, never backprop), so autograd tracking here would only retain
         activation graphs on the GPU indefinitely — which leaked VRAM until a long run
         hit CUDA OOM and the breaker aborted it. Inference-only ⇒ disabling grad is both
         correct and necessary.
         """
-        messages = [{"role": "user", "content": text}]
-        prompt = self.tokenizer.apply_chat_template(
-            messages, tokenize=False, add_generation_prompt=True
-        )
+        messages = [
+            {"role": "system", "content": ROUTER_SYSTEM_PROMPT.format(num_agents=self.n_models)},
+            {"role": "user", "content": text},
+        ]
+        prompt = "\n".join(f'{m["role"]}: {m["content"]}' for m in messages)
         inputs = self.tokenizer(prompt, return_tensors="pt").to(self.device_)
         # Run the INNER transformer (not the full CausalLM) and read last_hidden_state:
         #  - the CausalLM LM head would materialize a (1, seq_len, vocab≈151k) logits
@@ -143,13 +204,11 @@ class TrinityCoordinator(nn.Module):
         #    forward) whose GPU tensors otherwise linger per call and, under 16-way
         #    concurrency, creep VRAM to OOM;
         #  - `output_hidden_states=False` avoids retaining all 28 layers' states.
-        # `last_hidden_state[0,-1]` is the final-layer post-norm state, numerically
-        # IDENTICAL to the full model's `hidden_states[-1]` (verified max abs diff 0.0),
-        # so routing decisions are unchanged. The semaphore bounds concurrent forwards
-        # so peak VRAM stays flat. All four are inference-only / fidelity-neutral.
+        # `last_hidden_state[0,-2]` is the penultimate-token post-norm state.
+        # The semaphore bounds concurrent forwards so peak VRAM stays flat.
         with _GPU_FWD_SEM:
             out = self.base.model(**inputs, use_cache=False, output_hidden_states=False)
-            h = out.last_hidden_state[0, -1, :]  # last-token, last layer
+            h = out.last_hidden_state[0, -2, :]  # penultimate token, last layer [CODE]
             logits = self.head(h)
             return logits[: self.n_models], logits[self.n_models :]
 
@@ -163,9 +222,12 @@ class TrinityCoordinator(nn.Module):
     # --- flat param vector interface (for CMA-ES) ---------------------------
 
     def _trainable_params(self) -> list[nn.Parameter]:
-        """Trainable params in a stable order: SVF z-vectors, then head."""
-        params = [self.svf_layers[k.replace(".", "_")].z for k in _SVF_TARGETS]
-        params += [self.head.weight, self.head.bias]
+        """Trainable params in a stable order: SVF delta-vectors, then head weight.
+
+        Head is bias-free so head.bias is None — only head.weight is included.
+        """
+        params = [self.svf_layers[k.replace(".", "_")].delta for k in _SVF_TARGETS]
+        params += [self.head.weight]
         return params
 
     @property

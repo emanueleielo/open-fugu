@@ -28,6 +28,23 @@ class Problem(BaseModel):
     tests: list[dict] | None = None           # for code: [{"input":..,"output":..}, ...]
     metadata: dict = Field(default_factory=dict)
 
+    def as_prompt(self) -> str:
+        """Text shown to a model: the question, plus lettered options for MCQ.
+
+        For MCQ this appends `A) … B) …` and asks for a single letter so the
+        model can actually see the choices (otherwise it answers blind). For
+        non-MCQ it is just the question. Used everywhere a problem is sent to a
+        model (eval worker + coordinator paths, training fitness).
+        """
+        if self.verify_type is VerifyType.MCQ and self.choices:
+            letters = [chr(ord("A") + i) for i in range(len(self.choices))]
+            options = "\n".join(f"{ltr}) {choice}" for ltr, choice in zip(letters, self.choices))
+            return (
+                f"{self.question}\n\n{options}\n\n"
+                "Answer with the single letter of the correct option."
+            )
+        return self.question
+
 
 class Split(BaseModel):
     """A named collection of problems (train / heldout)."""

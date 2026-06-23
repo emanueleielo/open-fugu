@@ -55,3 +55,6 @@ build/
 
 # Generated eval artifacts (regenerate via scripts/run_eval.py + plot_eval.py)
 /results/
+# Root-anchored eval dumps — large, run-specific, regenerable; never shippable.
+/eval_results*.json
+/eval.log

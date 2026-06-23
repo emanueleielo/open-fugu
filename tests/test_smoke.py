@@ -9,17 +9,17 @@ def test_version():
 
 
 def test_pool_shape():
-    # 8-model pool: all small/recent/cheap OPEN models via OpenRouter (no direct accounts)
-    assert len(POOL) == 8
+    # 4-model pool selected by greedy marginal oracle (probe 2026-06-28), all OPEN via OpenRouter
+    assert len(POOL) == 4
     assert all(w.tier == Tier.OPEN for w in POOL)
     assert all(w.direct_provider is None for w in POOL)
     assert len(POOL_BY_ID) == len(POOL)
 
 
 def test_cost_helper():
-    ds = POOL_BY_ID["deepseek"]
-    # 1M in + 1M out at 0.09/0.18 = 0.27 (deepseek-v4-flash)
-    assert abs(call_cost_usd(ds, 1_000_000, 1_000_000) - 0.27) < 1e-9
+    m = POOL_BY_ID["gpt-oss-20b"]
+    # 1M in + 1M out at 0.03/0.14 = 0.17
+    assert abs(call_cost_usd(m, 1_000_000, 1_000_000) - 0.17) < 1e-9
 
 
 def test_settings_loads():

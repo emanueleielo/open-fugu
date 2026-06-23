@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import concurrent.futures
 import importlib.util
+import os
 import threading
+import time
 from dataclasses import dataclass, field
 
 from langchain_core.caches import InMemoryCache
@@ -120,6 +122,33 @@ class CostLedger:
         return "\n".join(lines)
 
 
+_MAX_CONN_RETRIES = int(os.getenv("FUGU_CONN_RETRIES", "4"))
+
+
+def _is_transient_connection(exc: BaseException) -> bool:
+    """True for transient NETWORK errors (not API/model errors) worth retrying.
+
+    A dropped/blippy local connection surfaces as ``openai.APIConnectionError``
+    ("Connection error."); retrying the same call after a short backoff recovers
+    it instead of scoring the (model, problem) as a permanent failure. HTTP status
+    errors (4xx/5xx) are deliberately NOT matched — those are real and propagate
+    immediately for the circuit breaker.
+    """
+    name = type(exc).__name__.lower()
+    msg = str(exc).lower()
+    return (
+        "apiconnection" in name
+        or "connectionerror" in name
+        or "connection error" in msg
+        or "connection reset" in msg
+        or "connection aborted" in msg
+        or "remote end closed" in msg
+        or "temporarily unavailable" in msg
+        or "name or service not known" in msg
+        or "max retries exceeded" in msg
+    )
+
+
 def call_worker(
     model_id: str,
     prompt: str,
@@ -175,6 +204,7 @@ def call_worker(
     # once on the last one (→ re-raise). Non-credit errors and the hard wall-clock
     # timeout propagate unchanged for the circuit breaker to absorb.
     on_openrouter = route_backend(spec) == "openrouter"
+    conn_attempts = 0
     while True:
         used_key = OR_KEYS.current() if on_openrouter else None
         model = build_chat_model(spec, max_tokens=max_tokens, temperature=temperature)
@@ -196,6 +226,10 @@ def call_worker(
                 and OR_KEYS.advance(used_key) != used_key
             ):
                 continue  # rotated to a fresh account → retry the same call
+            if _is_transient_connection(exc) and conn_attempts < _MAX_CONN_RETRIES:
+                conn_attempts += 1
+                time.sleep(min(8.0, 1.5 * 2 ** (conn_attempts - 1)))  # 1.5,3,6,8s backoff
+                continue  # transient network blip → retry the SAME call (connection-proof)
             raise
 
     record = CallRecord(

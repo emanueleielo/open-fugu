@@ -139,6 +139,13 @@ def build_chat_model(
     extra_body: dict = {}
     if spec.or_provider:
         extra_body["provider"] = {"order": [spec.or_provider], "allow_fallbacks": True}
+    else:
+        # No pinned provider → ask OpenRouter for the FASTEST provider (highest
+        # throughput) for this model, with fallback. Without this, OpenRouter's
+        # default routing can land on a slow provider, which both hurts latency
+        # and makes a model look "slow" when a faster provider exists. Sorting by
+        # throughput means a model is only judged slow if even its BEST provider is.
+        extra_body["provider"] = {"sort": "throughput", "allow_fallbacks": True}
     if spec.reasoning:
         extra_body["reasoning"] = {"enabled": True}
     return ChatOpenAI(

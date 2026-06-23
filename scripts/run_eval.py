@@ -27,6 +27,7 @@ Env knobs:
   FUGU_EVAL_WORKERS concurrency (default 12)
   FUGU_OR_CAP      $ safety cap; trips abort (default 20)
   FUGU_EVAL_OUT    results JSON (default eval_results.json)
+  FUGU_EVAL_TRACE  routing trace JSONL (default results/eval_trace.jsonl)
   FUGU_BUILD_ONLY  =1 build+report held-out, then exit (no API spend)
 
   python scripts/run_eval.py
@@ -59,6 +60,7 @@ DEVICE = os.getenv("FUGU_DEVICE", "cpu")
 EVAL_WORKERS = int(os.getenv("FUGU_EVAL_WORKERS", "12"))
 OR_CAP = float(os.getenv("FUGU_OR_CAP", "20"))
 OUT = Path(os.getenv("FUGU_EVAL_OUT", "eval_results.json"))
+TRACE_OUT = Path(os.getenv("FUGU_EVAL_TRACE", "results/eval_trace.jsonl"))
 BUILD_ONLY = os.getenv("FUGU_BUILD_ONLY", "") == "1"
 
 WORKER_IDS = [w.id for w in POOL]
@@ -133,6 +135,7 @@ def main() -> None:
                 return
 
     results: list[dict] = []
+    traces: list[dict] = []
     stop = threading.Event()
     watcher = threading.Thread(target=watch, daemon=True)
     watcher.start()
@@ -147,9 +150,17 @@ def main() -> None:
                 local = CostLedger()
                 problem, kind = item
                 if kind == "coord":
-                    ans = run_trinity(problem.question, coord.decide, ledger=local, max_turns=5)
+                    turns: list[dict] = []
+                    ans = run_trinity(problem.as_prompt(), coord.decide, ledger=local, max_turns=5, trace=turns)
+                    route = [{"turn": t["turn"], "model": POOL[t["model"]].id, "role": t["role"],
+                              "accepted": t["accepted"]} for t in turns]
+                    with lock:
+                        traces.append({"track": track, "id": problem.id, "source": problem.source,
+                                       "domain": problem.domain, "n_turns": len(route),
+                                       "accepted": any(t["accepted"] for t in route),
+                                       "route": route, "final": ans[:500]})
                 else:
-                    ans = call_worker(kind, problem.question, system=SOLVE_SYS, ledger=local).text
+                    ans = call_worker(kind, problem.as_prompt(), system=SOLVE_SYS, ledger=local).text
                 sc = float(verify(problem, ans))
                 for rec in local.records:
                     ledger.add(rec)
@@ -172,6 +183,9 @@ def main() -> None:
 
     report(results, tracks)
     OUT.write_text(json.dumps(results, indent=2))
+    TRACE_OUT.parent.mkdir(parents=True, exist_ok=True)
+    TRACE_OUT.write_text("\n".join(json.dumps(t) for t in traces) + ("\n" if traces else ""))
+    print(f"routing trace -> {TRACE_OUT} ({len(traces)} coord problems)", flush=True)
     print(f"\nTOTAL ${ledger.total_usd():.4f} | calls {len(ledger.records)} "
           f"| {(time.time()-t0)/60:.1f} min | results -> {OUT}", flush=True)
 

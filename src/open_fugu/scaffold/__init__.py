@@ -9,7 +9,13 @@ from open_fugu.scaffold.prompts import (
     build_few_shot,
     build_system_prompt,
 )
-from open_fugu.scaffold.trinity_loop import condense, is_accept, role_prompt, run_trinity
+from open_fugu.scaffold.trinity_loop import (
+    extract_thought,
+    is_accept,
+    parse_thinker,
+    role_prompt,
+    run_trinity,
+)
 
 # NOTE: TRINITY's coordinator (trinity_head.TrinityCoordinator) needs torch, so
 # it is NOT re-exported here — import it directly from open_fugu.scaffold.trinity_head
@@ -29,6 +35,7 @@ __all__ = [
     # TRINITY (torch-free loop)
     "run_trinity",
     "is_accept",
-    "condense",
     "role_prompt",
+    "extract_thought",
+    "parse_thinker",
 ]

@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import pickle
+import random
 import zlib
 from collections.abc import Callable
 
@@ -74,12 +75,19 @@ def load_gpqa_diamond(limit: int | None = None) -> list[Problem]:
     for i, row in enumerate(ds):
         if limit and i >= limit:
             break
-        choices = [
+        # Deterministic per-problem shuffle: seed from the stable string id so
+        # gold-index distribution spreads across 0-3 and is reproducible across runs.
+        raw = [
             row["Correct Answer"],
             row["Incorrect Answer 1"],
             row["Incorrect Answer 2"],
             row["Incorrect Answer 3"],
         ]
+        order = list(range(4))
+        rng = random.Random(f"gpqa/{i}")
+        rng.shuffle(order)
+        choices = [raw[j] for j in order]
+        answer = str(order.index(0))  # new position of the originally-correct choice
         out.append(
             Problem(
                 id=f"gpqa/{i}",
@@ -88,7 +96,7 @@ def load_gpqa_diamond(limit: int | None = None) -> list[Problem]:
                 question=row["Question"],
                 verify_type=VerifyType.MCQ,
                 choices=choices,
-                answer="0",  # correct answer is index 0 before shuffling (shuffle at eval)
+                answer=answer,
                 metadata={"subdomain": row.get("Subdomain")},
             )
         )

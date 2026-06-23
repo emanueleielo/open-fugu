@@ -42,10 +42,12 @@ BATCH_PATH = Path(os.getenv("FUGU_BATCH", "data/poc_batch.jsonl"))
 CKPT = "checkpoints/trinity_poc.npy"
 
 GENERATIONS = int(os.getenv("FUGU_GENS", "20"))
-POPSIZE = 32
+# popsize: None -> train_trinity uses pycma's faithful λ=4+⌊3 ln N⌋ from OUR N.
+POPSIZE = int(os.getenv("FUGU_POP")) if os.getenv("FUGU_POP") else None
 MAX_TURNS = 5
-N_REPLICAS = int(os.getenv("FUGU_REPLICAS", "4"))
-INNER = int(os.getenv("FUGU_INNER", "8"))
+N_REPLICAS = int(os.getenv("FUGU_REPLICAS", "4"))   # candidate-parallelism (coord pool)
+INNER = int(os.getenv("FUGU_INNER", "8"))            # per-candidate batch concurrency
+R_REP = int(os.getenv("FUGU_RREP", "1"))             # rollout repeats per candidate (paper: 16)
 
 
 def load_batch(path: Path) -> list[Problem]:
@@ -108,7 +110,14 @@ def main() -> None:
         pool[0].set_params(vec)
         print(f"RESUMED warm-start from {resume} (x0 = {len(vec)} params)", flush=True)
 
-    print(f"generations={GENERATIONS} popsize={POPSIZE} max_turns={MAX_TURNS}", flush=True)
+    reward_mode = os.getenv("FUGU_REWARD_MODE", "binary")
+    print(
+        f"generations={GENERATIONS} popsize={POPSIZE or 'auto(λ=4+⌊3lnN⌋)'} "
+        f"R_rep={R_REP} max_turns={MAX_TURNS} | reward={reward_mode} "
+        f"| shaping w_div={os.getenv('FUGU_W_DIV', '0.15')} "
+        f"w_turn={os.getenv('FUGU_W_TURN', '0.10')}",
+        flush=True,
+    )
     ledger = CostLedger()
     breaker_thr = int(os.getenv("FUGU_BREAKER", "25"))
     or_cap = float(os.getenv("FUGU_OR_CAP", "0"))  # 0 = disabled; opt-in via env, no personal default baked in
@@ -128,7 +137,7 @@ def main() -> None:
     try:
         result = train_trinity(
             pool[0], problems,
-            generations=GENERATIONS, popsize=POPSIZE, replicas=1, max_turns=MAX_TURNS,
+            generations=GENERATIONS, popsize=POPSIZE, replicas=R_REP, max_turns=MAX_TURNS,
             worker_fn=None, ledger=ledger, max_workers=INNER, breaker=breaker,
             checkpoint_path=CKPT, coord_pool=pool, candidate_workers=N_REPLICAS,
         )
@@ -137,9 +146,36 @@ def main() -> None:
     mins = (time.time() - t0) / 60
 
     print(f"\n=== DONE in {mins:.1f} min ===")
-    print(f"best_acc: {result['best_accuracy']:.4f}")
-    print("acc/gen :", [round(-h["best_loss"], 3) for h in result["history"]])
-    print("mean/gen:", [round(-h["mean_loss"], 3) for h in result["history"]])
+    print(f"best_acc: {result['best_accuracy']:.4f} | best_fitness: {result['best_fitness']:.4f} "
+          f"| popsize={result['popsize']} num_params={result['num_params']}")
+    print("acc  best/gen:", [round(h["best_acc"], 3) for h in result["acc_history"]])
+    print("acc  mean/gen:", [round(h["mean_acc"], 3) for h in result["acc_history"]])
+    print("fit  best/gen:", [round(-h["best_loss"], 3) for h in result["history"]])
+    print("H/gen        :", [round(h["mean_entropy"], 3) for h in result["acc_history"]])
+    print("T̄/gen        :", [round(h["mean_turns"], 2) for h in result["acc_history"]])
+    print("roles/gen    :", [h["role_counts"] for h in result["acc_history"]])
+    print("best role mix:", result["best_role_counts"])
+
+    # --- GO/NO-GO gate readout (Phase D) -------------------------------------
+    acc = [h["best_acc"] for h in result["acc_history"]]
+    if not acc:
+        print("\n=== GO/NO-GO ===\n  no generations completed — inspect the log/breaker.")
+        print(f"checkpoint -> {CKPT}")
+        return
+    rises = len(acc) >= 2 and acc[-1] > acc[0]
+    role_totals: dict = {}
+    for h in result["acc_history"]:
+        for r, c in h["role_counts"].items():
+            role_totals[r] = role_totals.get(r, 0) + c
+    thinker = role_totals.get("thinker", 0)
+    verifier = role_totals.get("verifier", 0)
+    total_roles = sum(role_totals.values()) or 1
+    go = rises and thinker > 0 and verifier > 0
+    print("\n=== GO/NO-GO ===")
+    print(f"  best_acc rises ({acc[0]:.3f} -> {acc[-1]:.3f}): {rises}")
+    print(f"  thinker used: {thinker} ({100*thinker/total_roles:.1f}%) | "
+          f"verifier used: {verifier} ({100*verifier/total_roles:.1f}%)")
+    print(f"  VERDICT: {'GO' if go else 'NO-GO (inspect curve + roles above)'}")
     print(ledger.report())
     print(f"TOTAL ${ledger.total_usd():.4f} | calls {len(ledger.records)} "
           f"| breaker_open={breaker.is_open} (failures={breaker._total})")
