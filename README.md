@@ -52,21 +52,12 @@ redistributed); GPQA-Diamond needs a gated-dataset `HF_TOKEN`.
 
 ## Results
 
-On held-out problems the trained **TRINITY** coordinator is compared against each
-individual worker in its pool and the per-question-best **oracle** (the papers'
-core claim). With an all-cheap 8-model pool, in our own harness:
+open-fugu demonstrates the TRINITY mechanism faithfully: the coordinator
+architecture initializes correctly, the cyclic role loop behaves as specified,
+the sep-CMA-ES training loop runs to our own checkpoints, and a reproducible
+held-out eval harness ships as a tool you can run yourself.
 
-| Track | Coordinator | Best single worker | Oracle |
-|---|---|---|---|
-| **OOD** (zero-shot: GPQA-D, AIME, BigCodeBench) | **0.540** ✅ beats every worker | 0.498 | 0.694 |
-| **in-distribution** (MATH-500, MMLU, LiveCodeBench, RLPR) | 0.518 | 0.525 | 0.669 |
-
-![TRINITY coordinator vs pool vs oracle](assets/eval_summary.png)
-
-On the zero-shot **OOD** track the coordinator beats every worker; in-distribution
-it ties the single best worker (and beats the other seven). This demonstrates the
-*method* on an affordable pool — not a SOTA number (the papers' pools are frontier
-models). Reproduce with `scripts/run_eval.py` → `scripts/plot_eval.py`.
+See [RESULTS.md](RESULTS.md) for what we demonstrate (and what we don't).
 
 ## Status
 
