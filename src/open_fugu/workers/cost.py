@@ -27,7 +27,7 @@ from langchain_core.callbacks import get_usage_metadata_callback
 from langchain_core.globals import set_llm_cache
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from open_fugu.pool import POOL_BY_ID, call_cost_usd
+from open_fugu.pool import POOL_BY_ID, WorkerSpec, call_cost_usd
 from open_fugu.workers.client import OR_KEYS, apply_no_think, build_chat_model, route_backend
 from open_fugu.workers.keyring import looks_like_credit_exhaustion
 
@@ -149,37 +149,30 @@ def _is_transient_connection(exc: BaseException) -> bool:
     )
 
 
-def call_worker(
-    model_id: str,
-    prompt: str,
+def call_spec(
+    spec: WorkerSpec,
+    messages: list,
     *,
-    system: str | None = None,
     max_tokens: int = 4096,
     temperature: float = 0.2,
     ledger: CostLedger | None = None,
 ) -> CallRecord:
-    """Call a worker and return a measured `CallRecord` (text + tokens + cost).
+    """Invoke any `WorkerSpec` on pre-built `messages`; return a measured `CallRecord`.
 
-    Like `client.worker()` but instrumented: the call runs inside
-    `get_usage_metadata_callback()` so we read the provider's real token counts,
-    price them with `pool.call_cost_usd`, and (if `ledger` is given) record them.
+    The measured core shared by `call_worker` (POOL workers) and non-POOL callers
+    — notably the Conductor *planner*, which is not a pool member but must ride the
+    identical LangChain path so it is priced and measured the same way. The call
+    runs inside `get_usage_metadata_callback()` for the provider's real token
+    counts, priced with `pool.call_cost_usd`, and recorded if a `ledger` is given.
 
-    The blocking `.invoke()` (plus its token accounting) runs in a side thread
-    under a hard wall-clock cap (`_HARD_CALL_TIMEOUT`): if a provider connection
-    gets stuck and its own timeout fails to fire, the call is abandoned and
-    raised as `TimeoutError` instead of hanging the whole concurrent run. The
-    usage callback lives entirely inside that thread, so token accounting is
-    unaffected by running off the caller's thread.
+    `spec` need NOT be in `POOL`; only its pricing/backend fields are used. The
+    blocking `.invoke()` (plus token accounting) runs in a side thread under a hard
+    wall-clock cap (`_HARD_CALL_TIMEOUT`): a stuck connection whose own timeout
+    never fires is abandoned and raised as `TimeoutError` rather than hanging the
+    whole concurrent run. The same OpenRouter key-rotation (402) and transient
+    connection-retry apply. `messages` are passed through verbatim — the caller is
+    responsible for building them (system/human, `apply_no_think`).
     """
-    spec = POOL_BY_ID.get(model_id)
-    if spec is None:
-        raise KeyError(f"Unknown worker id {model_id!r}; known: {sorted(POOL_BY_ID)}")
-
-    messages: list = []
-    if system:
-        messages.append(SystemMessage(content=system))
-    messages.append(HumanMessage(content=apply_no_think(spec, prompt)))
-
     def _invoke_and_measure(model) -> tuple[int, int, str]:
         with get_usage_metadata_callback() as cb:
             response = model.invoke(messages)
@@ -216,7 +209,7 @@ def call_worker(
             # Stuck connection whose own timeout never fired: abandon the side
             # thread and surface a normal failure for the circuit breaker.
             raise TimeoutError(
-                f"worker {model_id!r} exceeded {_HARD_CALL_TIMEOUT:.0f}s wall-clock cap"
+                f"worker {spec.id!r} exceeded {_HARD_CALL_TIMEOUT:.0f}s wall-clock cap"
             ) from exc
         except Exception as exc:
             if (
@@ -233,7 +226,7 @@ def call_worker(
             raise
 
     record = CallRecord(
-        model_id=model_id,
+        model_id=spec.id,
         tokens_in=tokens_in,
         tokens_out=tokens_out,
         cost_usd=call_cost_usd(spec, tokens_in, tokens_out),
@@ -242,6 +235,36 @@ def call_worker(
     if ledger is not None:
         ledger.add(record)
     return record
+
+
+def call_worker(
+    model_id: str,
+    prompt: str,
+    *,
+    system: str | None = None,
+    max_tokens: int = 4096,
+    temperature: float = 0.2,
+    ledger: CostLedger | None = None,
+) -> CallRecord:
+    """Call a POOL worker by id and return a measured `CallRecord`.
+
+    The measured cousin of `client.worker()`: looks up the `WorkerSpec` in
+    `POOL_BY_ID`, builds the system/human messages (applying `apply_no_think`),
+    and delegates to `call_spec` for the instrumented, retried, timeout-capped
+    invoke. Backwards-compatible signature; behaviour is unchanged.
+    """
+    spec = POOL_BY_ID.get(model_id)
+    if spec is None:
+        raise KeyError(f"Unknown worker id {model_id!r}; known: {sorted(POOL_BY_ID)}")
+
+    messages: list = []
+    if system:
+        messages.append(SystemMessage(content=system))
+    messages.append(HumanMessage(content=apply_no_think(spec, prompt)))
+
+    return call_spec(
+        spec, messages, max_tokens=max_tokens, temperature=temperature, ledger=ledger
+    )
 
 
 def enable_cache(path: str | None = None) -> None:

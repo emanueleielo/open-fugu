@@ -34,11 +34,14 @@ train = [
   "cma>=3.3",
   "wandb>=0.18",
 ]
-serve = ["vllm"]
+serve = []  # the OpenAI-compatible endpoint runs on the Python stdlib (http.server) — no extra deps
 # Optional: route frontier workers through your own provider keys instead of OpenRouter.
 direct = ["langchain", "langchain-anthropic", "langchain-google-genai"]
 viz = ["matplotlib>=3.7"]  # scripts/plot_eval.py — summary chart of a Phase-8 run
 dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+fugu = "open_fugu.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/emanueleielo/open-fugu"

@@ -1,0 +1,193 @@
+"""An OpenAI-compatible HTTP endpoint that answers via a Fugu coordinator.
+
+One URL, one answer: a ``POST /v1/chat/completions`` request runs a coordinator
+(TRINITY by default, or Conductor) over the hidden worker pool and returns a
+single assistant message in the OpenAI chat-completions shape — so any OpenAI
+client can point at it unchanged. Also serves ``GET /v1/models`` and ``GET
+/health``.
+
+Built on the **stdlib** ``http.server`` (no FastAPI/uvicorn dependency) so it runs
+anywhere the core package installs and needs no extra. The request → answer
+translation lives in pure, socket-free functions (:func:`chat_completion`,
+:func:`list_models`, :func:`route`) that are unit-tested directly; the
+``BaseHTTPRequestHandler`` is a thin I/O shell around :func:`route`.
+
+The coordinator run goes through :func:`open_fugu.runtime.run_coordinator`, so the
+same three modes apply: ``FUGU_MOCK=1`` (offline, zero keys), Conductor (API key
+only), or TRINITY (``[train]`` extra + checkpoint). The worker pool is never
+exposed over the wire — clients see only the final answer.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from open_fugu.runtime import COORDINATORS, DEFAULT_COORDINATOR, run_coordinator
+from open_fugu.workers.cost import CostLedger
+
+# Model ids advertised over /v1/models and accepted in a request's "model" field.
+# "fugu" (unqualified) maps to the default coordinator.
+_MODEL_PREFIX = "fugu"
+_MODEL_IDS = ["fugu", "fugu-trinity", "fugu-conductor"]
+
+
+def _coordinator_from_model(model: str | None) -> str:
+    """Map an OpenAI ``model`` field to a coordinator name (default if unknown).
+
+    ``fugu-trinity`` → trinity, ``fugu-conductor`` → conductor, bare ``fugu`` or
+    anything unrecognized → the default coordinator.
+    """
+    if not model:
+        return DEFAULT_COORDINATOR
+    name = model.strip().lower()
+    if name.startswith(f"{_MODEL_PREFIX}-"):
+        name = name[len(_MODEL_PREFIX) + 1:]
+    return name if name in COORDINATORS else DEFAULT_COORDINATOR
+
+
+def _extract_problem(messages: list[dict]) -> str:
+    """The problem text from OpenAI ``messages``: the last user turn, else all joined."""
+    user_turns = [m.get("content", "") for m in messages if m.get("role") == "user"]
+    if user_turns:
+        return str(user_turns[-1])
+    return "\n".join(str(m.get("content", "")) for m in messages).strip()
+
+
+def list_models() -> dict:
+    """The ``GET /v1/models`` body — advertises the coordinator-backed models."""
+    created = int(time.time())
+    return {
+        "object": "list",
+        "data": [
+            {"id": mid, "object": "model", "created": created, "owned_by": "open-fugu"}
+            for mid in _MODEL_IDS
+        ],
+    }
+
+
+def chat_completion(payload: dict) -> dict:
+    """Run the chosen coordinator on the request and return an OpenAI completion dict.
+
+    Reads ``messages`` (required) and an optional ``model`` (selects the
+    coordinator). Token usage is the REAL measured worker spend via a
+    ``CostLedger`` (zero in mock mode, which bypasses the network).
+    """
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages:
+        raise ValueError("'messages' must be a non-empty list")
+
+    coordinator = _coordinator_from_model(payload.get("model"))
+    problem = _extract_problem(messages)
+
+    ledger = CostLedger()
+    answer = run_coordinator(problem, coordinator=coordinator, ledger=ledger)
+
+    tokens_in = sum(r.tokens_in for r in ledger.records)
+    tokens_out = sum(r.tokens_out for r in ledger.records)
+    return {
+        "id": f"chatcmpl-{uuid.uuid4().hex}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": payload.get("model") or f"{_MODEL_PREFIX}-{coordinator}",
+        "choices": [
+            {
+                "index": 0,
+                "message": {"role": "assistant", "content": answer},
+                "finish_reason": "stop",
+            }
+        ],
+        "usage": {
+            "prompt_tokens": tokens_in,
+            "completion_tokens": tokens_out,
+            "total_tokens": tokens_in + tokens_out,
+        },
+    }
+
+
+def _error(status: int, message: str, etype: str = "invalid_request_error") -> tuple[int, dict]:
+    return status, {"error": {"message": message, "type": etype}}
+
+
+def route(method: str, path: str, body: bytes) -> tuple[int, dict]:
+    """Pure request router: ``(method, path, body) -> (status, json_dict)``.
+
+    Socket-free so the full routing + error handling is unit-testable without
+    binding a port. The ``BaseHTTPRequestHandler`` below is a thin shell over this.
+    """
+    path = path.split("?", 1)[0].rstrip("/") or "/"
+    if method == "GET" and path == "/health":
+        return 200, {"status": "ok"}
+    if method == "GET" and path == "/v1/models":
+        return 200, list_models()
+    if method == "POST" and path == "/v1/chat/completions":
+        try:
+            payload = json.loads(body or b"{}")
+        except json.JSONDecodeError as exc:
+            return _error(400, f"invalid JSON body: {exc}")
+        try:
+            return 200, chat_completion(payload)
+        except ValueError as exc:
+            return _error(400, str(exc))
+        except Exception as exc:  # coordinator/runtime failure → 500, but never crash the server
+            return _error(500, f"{type(exc).__name__}: {exc}", etype="server_error")
+    return _error(404, f"no route for {method} {path}", etype="not_found")
+
+
+class _FuguHandler(BaseHTTPRequestHandler):
+    """Thin I/O shell: read the body, delegate to :func:`route`, write JSON."""
+
+    server_version = "open-fugu/0.1"
+
+    def _handle(self, method: str) -> None:
+        length = int(self.headers.get("Content-Length", 0) or 0)
+        body = self.rfile.read(length) if length else b""
+        status, payload = route(method, self.path, body)
+        data = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self) -> None:  # noqa: N802 (stdlib naming)
+        self._handle("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._handle("POST")
+
+    def log_message(self, *args) -> None:  # keep the server quiet by default
+        pass
+
+
+def create_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServer:
+    """Build (but do not start) the threaded HTTP server bound to ``host:port``."""
+    return ThreadingHTTPServer((host, port), _FuguHandler)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``fugu serve`` entry: parse ``--host``/``--port`` and serve forever."""
+    parser = argparse.ArgumentParser(prog="fugu serve", description="OpenAI-compatible Fugu endpoint")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args(argv)
+
+    httpd = create_server(args.host, args.port)
+    print(
+        f"open-fugu serving on http://{args.host}:{args.port}  "
+        f"(coordinator={DEFAULT_COORDINATOR}; POST /v1/chat/completions, GET /v1/models, /health)",
+        flush=True,
+    )
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nshutting down", flush=True)
+    finally:
+        httpd.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,6 +1,12 @@
 """LangGraph scaffolds: the Conductor (recursive) and TRINITY (cyclic tri-role) coordination graphs."""
 from __future__ import annotations
 
+from open_fugu.scaffold.conductor import (
+    conductor_spec,
+    default_conductor_fn,
+    plan_problem,
+    run_conductor,
+)
 from open_fugu.scaffold.executor import run_plan, run_workflow
 from open_fugu.scaffold.plan import Plan, Step, parse_plan
 from open_fugu.scaffold.prompts import (
@@ -28,6 +34,10 @@ __all__ = [
     "parse_plan",
     "run_plan",
     "run_workflow",
+    "run_conductor",
+    "plan_problem",
+    "default_conductor_fn",
+    "conductor_spec",
     "build_system_prompt",
     "build_few_shot",
     "build_conductor_prompt",
