@@ -9,6 +9,7 @@ import math
 
 import numpy as np
 import pytest
+pytest.importorskip("torch")
 
 from open_fugu.data.schema import Problem, VerifyType
 from open_fugu.training import (
@@ -18,7 +19,6 @@ from open_fugu.training import (
     evaluate_candidate,
     load_checkpoint,
     run_cma,
-    save_checkpoint,
     train_trinity,
 )
 

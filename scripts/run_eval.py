@@ -73,7 +73,7 @@ SOLVE_SYS = (
 
 def build_heldout() -> tuple[list[Problem], list[Problem]]:
     """Return (in_distribution, ood) held-out problems, disjoint from training."""
-    train = [Problem.model_validate_json(l) for l in TRAIN_BATCH.read_text().splitlines() if l.strip()]
+    train = [Problem.model_validate_json(ln) for ln in TRAIN_BATCH.read_text().splitlines() if ln.strip()]
     train_ids = {p.id for p in train}
     indist_sources = sorted({p.source for p in train})
     print(f"training: {len(train)} problems | in-dist sources {indist_sources} "
@@ -207,7 +207,6 @@ def report(results: list[dict], tracks: dict) -> None:
         coord_acc = _acc(coord_rows)
         coord_calls = np.mean([r["calls"] for r in coord_rows]) if coord_rows else 0
         # workers
-        line = []
         worker_acc = {}
         for wid in WORKER_IDS:
             wr = [r for r in rows if r["kind"] == wid]

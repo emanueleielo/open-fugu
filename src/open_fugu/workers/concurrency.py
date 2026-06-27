@@ -12,9 +12,12 @@ runs the fan-out while preserving input order and honouring the breaker.
 """
 from __future__ import annotations
 
+import logging
 import threading
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from typing import Callable, Iterable, TypeVar
+
+logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -144,7 +147,7 @@ def _run_one(
         # Surface WHAT failed: the training loop swallows worker errors via
         # `on_error` (scoring 0.0), so without this line failures are invisible
         # and a breaker trip is undiagnosable. One line per failed item.
-        print(f"[worker-fail] {type(exc).__name__}: {str(exc)[:160]}", flush=True)
+        logger.warning("[worker-fail] %s: %s", type(exc).__name__, str(exc)[:160])
         if breaker is not None:
             breaker.record_failure()
         if on_error is not None:

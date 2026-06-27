@@ -15,7 +15,6 @@ from open_fugu.data.schema import Problem, VerifyType
 from open_fugu.eval.verify import verify
 from open_fugu.eval.math_mcq import _extract_choice
 from open_fugu.data.build import _DEFAULT_SOURCES
-from open_fugu.data import loaders
 from open_fugu.data.loaders import load_gpqa_diamond
 from open_fugu.scaffold.trinity_loop import run_trinity
 

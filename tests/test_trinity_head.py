@@ -9,6 +9,7 @@ import os
 
 import numpy as np
 import pytest
+pytest.importorskip("torch")
 import torch
 import torch.nn as nn
 
@@ -133,7 +134,6 @@ _HEAVY = pytest.mark.skipif(
 def test_coordinator_forward_shape_and_uniform_at_zero():
     """With all-zero params (head.weight=0, delta=0), logits should be uniform."""
     from open_fugu.scaffold.trinity_head import TrinityCoordinator
-    from open_fugu.pool import POOL
 
     coord = TrinityCoordinator(device="cpu")
     n = coord.n_models

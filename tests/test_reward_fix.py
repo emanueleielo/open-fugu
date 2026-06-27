@@ -8,6 +8,9 @@ zero API/model calls.
 """
 from __future__ import annotations
 
+import pytest
+pytest.importorskip("torch")
+
 import numpy as np
 
 from open_fugu.data.schema import Problem, VerifyType

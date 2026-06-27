@@ -1,0 +1,49 @@
+open-fugu
+Copyright 2026 open-fugu contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+---
+
+open-fugu is an independent, unaffiliated open-source reimplementation
+of the methods described in the following research papers:
+
+  TRINITY: Learned Coordinator for Multi-Agent LLM Systems
+  arXiv:2512.04695
+
+  Conductor: Orchestrating Multi-Agent LLMs with Learned Workflows
+  arXiv:2512.04388
+
+open-fugu is not affiliated with, endorsed by, or connected to Sakana AI.
+"Fugu" is a trademark of Sakana AI; it is used here only descriptively, to
+identify the system this project reimplements.
+
+---
+
+Third-party runtime dependencies
+---------------------------------
+
+This software depends on the following third-party packages. Their licenses
+are listed here for informational purposes only; their full license texts are
+distributed with each respective package.
+
+  LangChain / LangGraph          — MIT License
+  PyTorch                        — BSD 3-Clause License
+  Hugging Face Transformers      — Apache License 2.0
+  Pydantic                       — MIT License
+  Tenacity                       — Apache License 2.0
+  Datasets (Hugging Face)        — Apache License 2.0
+  SymPy                          — BSD 3-Clause License
+  math-verify                    — Apache License 2.0
+  cma (pycma)                    — BSD 2-Clause License
+  python-dotenv                  — BSD 3-Clause License

@@ -51,7 +51,7 @@ R_REP = int(os.getenv("FUGU_RREP", "1"))             # rollout repeats per candi
 
 
 def load_batch(path: Path) -> list[Problem]:
-    return [Problem.model_validate_json(l) for l in path.read_text().splitlines() if l.strip()]
+    return [Problem.model_validate_json(ln) for ln in path.read_text().splitlines() if ln.strip()]
 
 
 def _heartbeat(ledger: CostLedger, breaker: CircuitBreaker, t0: float,

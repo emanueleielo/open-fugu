@@ -13,7 +13,10 @@ needlessly burn through every account.
 """
 from __future__ import annotations
 
+import logging
 import threading
+
+logger = logging.getLogger(__name__)
 
 # Substrings (lower-cased) that mark an OpenRouter credit/quota exhaustion. The
 # canonical 402 body reads e.g. "This request requires more credits, or fewer
@@ -66,10 +69,10 @@ class KeyRing:
                 return None
             if self._keys[self._i] == exhausted_key and self._i + 1 < len(self._keys):
                 self._i += 1
-                print(
-                    f"[keyring] OpenRouter key #{self._i} exhausted (402) — rotating "
-                    f"to key #{self._i + 1}/{len(self._keys)}",
-                    flush=True,
+                logger.warning(
+                    "[keyring] OpenRouter key #%d exhausted (402) — rotating "
+                    "to key #%d/%d",
+                    self._i, self._i + 1, len(self._keys),
                 )
             return self._keys[self._i]
 

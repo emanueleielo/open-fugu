@@ -50,6 +50,12 @@ def test_parallel_map_on_error_default():
 
 
 def test_parallel_map_aborts_when_breaker_opens():
+    # Without on_error the first fut.result() re-raises RuntimeError before the
+    # main loop gets a chance to check breaker.is_open — a race that makes the
+    # test emit RuntimeError instead of CircuitBreakerOpen nondeterministically.
+    # on_error=lambda _: None lets _run_one absorb the exception (while still
+    # recording the failure on the breaker) so the only exception path is the
+    # deterministic breaker.check() call inside parallel_map.
     b = CircuitBreaker(failure_threshold=5)
     processed: list[int] = []
 
@@ -58,8 +64,10 @@ def test_parallel_map_aborts_when_breaker_opens():
         raise RuntimeError("fail")
 
     with pytest.raises(CircuitBreakerOpen):
-        parallel_map(boom, list(range(200)), max_workers=8, breaker=b)
-    assert len(processed) < 200  # stopped early, did not grind through all
+        parallel_map(boom, list(range(200)), max_workers=8, breaker=b,
+                     on_error=lambda _: None)
+    # Aborted early: at least one task ran (to trip the breaker), but not all.
+    assert 0 < len(processed) < 200
 
 
 def test_cost_ledger_thread_safe():
