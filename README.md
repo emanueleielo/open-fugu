@@ -70,7 +70,7 @@ Benchmarks are pulled from Hugging Face at runtime by the loaders (nothing is re
 
 | Stage | What | Status | Proof |
 |---|---|---|---|
-| **Replicate** | both coordinators as LangGraph graphs (cyclic TRINITY + recursive Conductor) | ✅ | [`scaffold/`](src/open_fugu/scaffold) · [ARCHITECTURE](docs/ARCHITECTURE.md) |
+| **Replicate** | both coordinators as LangGraph graphs (cyclic TRINITY + recursive Conductor) | ✅ | [`scaffold/`](src/open_fugu/scaffold) · [DESIGN](docs/DESIGN.md) |
 | **Train** | faithful sep-CMA-ES loop for the 0.6B TRINITY head (runs to checkpoints) | ✅ | [`training/`](src/open_fugu/training) · [RESULTS](RESULTS.md) |
 | **Evaluate** | reproducible held-out harness: coordinator vs pool vs per-question oracle, with routing trace | ✅ | [`scripts/run_eval.py`](scripts/run_eval.py) · `fugu eval` |
 | **Serve** | OpenAI-compatible endpoint + unified `fugu` CLI + offline mock mode | ✅ | [`serve/`](src/open_fugu/serve) · [`cli.py`](src/open_fugu/cli.py) |
@@ -93,15 +93,16 @@ routing pays.
 TRINITY is a **cyclic** multi-turn loop; Conductor is **recursive**. Both are stateful graphs
 with cycles — exactly what LangGraph models natively. The implementation leans into that:
 TRINITY is a single self-looping node (`Command(goto=...)`), Conductor a cursor-advancing graph
-with bounded recursion. See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** and the documented
+with bounded recursion. See **[docs/DESIGN.md](docs/DESIGN.md)** and the documented
 **[deviations](docs/DEVIATIONS.md)** from the papers.
 
 ## Related work
 
-This is an **independent** reimplementation and not the only Fugu replication. The the reverse-engineered reference
-reverse-engineering effort is a valuable, checkpoint-verified reconstruction and is strong on
-serving/CLI surface and fidelity proofs — we build on its public findings gratefully (e.g. the
-`w_turn` value and its flagged-uncertain sign).
+This is an **independent** reimplementation and not the only Fugu replication.
+[the reverse-engineered reference](the reverse-engineered reference) is a valuable, checkpoint-verified
+reverse-engineering and is strong on serving/CLI surface and fidelity proofs — we build on its
+public findings gratefully (e.g. the `w_turn` value and its flagged-uncertain sign). It is built
+on raw `litellm`; open-fugu takes a different implementation path, summarized below.
 
 Where open-fugu differs, stated factually:
 

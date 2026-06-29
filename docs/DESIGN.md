@@ -1,4 +1,4 @@
-# open-fugu: Architecture
+# open-fugu: Design & Internals
 
 A factual description of the system as implemented.  Every claim below is grounded
 in the code cited; provenance tags follow the repository convention:
