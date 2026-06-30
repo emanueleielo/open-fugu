@@ -1,6 +1,6 @@
-# Methodology: choosing a pool where learned routing can pay
+# Methodology: choosing a pool where a trained router can pay
 
-A learned LLM coordinator can only help if its **pool** leaves something for a
+A trained LLM coordinator can only help if its **pool** leaves something for a
 router to capture. This note documents how open-fugu selects that pool — a small,
 reproducible probe (`tools/probe_pool_v2.py`) and the principle behind it. It is a
 *method* note: it describes properties of routing over a pool, not a benchmark
@@ -35,7 +35,7 @@ best single worker. The lesson is general and worth stating plainly:
 > model already dominates. What you want is *realizable* margin.
 
 So the probe (`tools/probe_pool_v2.py`) selects by a conservative, honest proxy for
-what a learned router can actually realize — the **2-fold, out-of-sample
+what a trained router can actually realize — the **2-fold, out-of-sample
 domain-router margin**:
 
 ```
@@ -70,7 +70,7 @@ This is a property of the *method*, stated neutrally: small, same-class open mod
 tend to be **generalists** — strong on the same tasks, weak on the same tasks. Their
 oracle is high but **dominated** by one member, and the domain-router margin is
 correspondingly thin: there is simply little complementary, learnable structure for
-a router to exploit. The regime where learned routing pays is a **diverse** pool
+a router to exploit. The regime where a trained router pays off is a **diverse** pool
 whose members are genuinely best at *different* things (the frontier pools of the
 papers are one such regime). open-fugu runs on an affordable open pool to demonstrate
 the *mechanism* end-to-end; that is a different regime from the papers, and we make

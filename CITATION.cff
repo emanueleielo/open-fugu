@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use open-fugu, please cite this repository. open-fugu is an independent, unaffiliated reimplementation; please ALSO cite the original Sakana AI papers it reproduces (below)."
 title: "open-fugu: a LangGraph-native open reimplementation of Sakana AI's Fugu (TRINITY + Conductor)"
-abstract: "An open-source, LangChain/LangGraph-native reimplementation of Sakana AI's Fugu learned multi-agent LLM coordinators — TRINITY (a 0.6B coordinator + tiny head trained with sep-CMA-ES, driving a cyclic three-role loop) and Conductor (a coordinator that emits an agentic-workflow plan executed with selective context routing and bounded recursion)."
+abstract: "An open-source, LangChain/LangGraph-native reimplementation of Sakana AI's Fugu trained multi-agent LLM coordinators — TRINITY (a 0.6B coordinator + tiny head trained with sep-CMA-ES, driving a cyclic three-role loop) and Conductor (a coordinator that emits an agentic-workflow plan executed with selective context routing and bounded recursion)."
 type: software
 authors:
   - name: "open-fugu contributors"

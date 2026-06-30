@@ -16,14 +16,14 @@ serve behind one endpoint, and train yourself.
 
 ---
 
-A learned **coordinator** looks at each task, decides which model in a pool should
+A trained **coordinator** looks at each task, decides which model in a pool should
 do what, and drives them to a single answer. open-fugu rebuilds both of Sakana's
 Fugu coordinators as idiomatic **LangGraph** graphs over a shared worker layer —
 and routes *every* model call through LangChain — so the whole system reads as one
-clean, hackable reference for *learned* multi-agent orchestration.
+clean, hackable reference for *trained* multi-agent orchestration.
 
 ```text
-   your task ─▶  coordinator (learned)  ─▶  pool of LLM workers  ─▶  one answer
+   your task ─▶  coordinator (trained)  ─▶  pool of LLM workers  ─▶  one answer
                  ├─ TRINITY   : cyclic thinker→worker→verifier loop
                  └─ Conductor : plan → execute (recursive DAG, routed context)
 ```
@@ -141,7 +141,7 @@ we make no cross-regime claim).
 |---|---|
 | **[RESULTS.md](RESULTS.md)** | what we show — incl. the `w_turn` shaping-term insight |
 | **[docs/DEVIATIONS.md](docs/DEVIATIONS.md)** | every delta from the papers, with provenance tags |
-| **[docs/METHODOLOGY.md](docs/METHODOLOGY.md)** | *when* learned routing actually pays off |
+| **[docs/METHODOLOGY.md](docs/METHODOLOGY.md)** | *when* a trained router actually pays off |
 
 ## Citing
 
