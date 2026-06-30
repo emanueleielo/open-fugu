@@ -69,6 +69,9 @@ planner is **not** a pool member but rides the identical measured path. [CODE]
 
 ## 3. TRINITY coordinator
 
+<p align="center"><img src="../assets/trinity-loop.png" width="820"
+  alt="TRINITY: a frozen 0.6B head routes (model, role) each turn over a cyclic thinker/worker/verifier loop that stops on a verifier ACCEPT"></p>
+
 ### 3.1 The cyclic LangGraph loop (`scaffold/trinity_loop.py`)
 
 ```
@@ -197,6 +200,9 @@ written as `.npy` files; the best vector is reloaded at the end. [CODE]
 ---
 
 ## 4. Conductor coordinator
+
+<p align="center"><img src="../assets/conductor-dag.png" width="820"
+  alt="Conductor: a planner emits a subtasks/model/access plan, executed as a recursive DAG with selective context routing"></p>
 
 ### 4.1 Overview
 

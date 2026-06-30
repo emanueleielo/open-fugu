@@ -65,6 +65,9 @@ Implemented as a single self-looping LangGraph node — the natural shape for a 
 multi-turn policy.
 </details>
 
+<p align="center"><img src="assets/trinity-loop.png" width="840"
+  alt="TRINITY: a frozen 0.6B head reads its penultimate hidden state and routes (model, role) each turn over a cyclic thinker/worker/verifier loop that stops on a verifier ACCEPT"></p>
+
 <details open>
 <summary><b>Conductor</b> — a recursive plan→execute DAG (the high-quality head)</summary>
 
@@ -73,6 +76,9 @@ per step*, and *which earlier outputs each step may read*. The executor runs the
 with **selective context routing** (a step sees only what it's routed, never the whole
 transcript), and any step can **recurse** back into the planner, bounded by depth.
 </details>
+
+<p align="center"><img src="assets/conductor-dag.png" width="840"
+  alt="Conductor: a planner emits a subtasks/model/access plan, executed as a recursive DAG with selective context routing"></p>
 
 > Full walkthrough of both graphs and the all-LangChain invariant: **[docs/DESIGN.md](docs/DESIGN.md)**.
 
@@ -109,6 +115,19 @@ pip install -e ".[train]"     # adds torch + transformers
 fugu train                    # sep-CMA-ES; writes a checkpoint per generation
 fugu eval                     # held-out: coordinator vs each worker vs a per-question oracle
 ```
+
+## Background — the method we reimplement
+
+Sakana reports that *Fugu* and *Fugu-Ultra* match or beat frontier models across a broad
+benchmark suite. Those are **Sakana's published numbers for their trained system on
+frontier pools** — shown here as context for *why the method is worth reimplementing*,
+not as open-fugu's results:
+
+<p align="center"><img src="assets/benchmark-sakana.png" width="900"
+  alt="Sakana's reported Fugu / Fugu-Ultra benchmark scores vs frontier models — Sakana's published numbers, NOT open-fugu's"></p>
+
+<sub>Recreated chart (our design); data from Sakana AI — arXiv:2512.04695 · sakana.ai/fugu.
+open-fugu reproduces the <b>method</b>, not these numbers (see below).</sub>
 
 ## Faithful — and honest about the limits
 
