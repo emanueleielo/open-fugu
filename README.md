@@ -1,134 +1,139 @@
 <div align="center">
 
-<img src="assets/social-preview.png" alt="open-fugu" width="760">
-
 # 🐡 open-fugu
 
-**A LangGraph-native open reimplementation of Sakana AI's Fugu — learned LLM orchestration (TRINITY + Conductor).**
+**Sakana AI's _Fugu_, rebuilt on LangGraph** — two learned LLM coordinators,
+**TRINITY** + **Conductor**, that you can run offline, serve behind one endpoint,
+and train yourself.
 
 [![CI](https://github.com/emanueleielo/open-fugu/actions/workflows/ci.yml/badge.svg)](https://github.com/emanueleielo/open-fugu/actions/workflows/ci.yml)
 [![Built with LangChain](https://img.shields.io/badge/Built%20with-LangChain-1C3C3C?logo=langchain&logoColor=white)](https://github.com/langchain-ai/langchain)
 [![Powered by LangGraph](https://img.shields.io/badge/Powered%20by-LangGraph-FF6F61)](https://github.com/langchain-ai/langgraph)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![Stars](https://img.shields.io/github/stars/emanueleielo/open-fugu?style=social)](https://github.com/emanueleielo/open-fugu)
 
 </div>
 
 ---
 
-## The mechanism in one breath
+A learned **coordinator** looks at each task, decides which model in a pool should
+do what, and drives them to a single answer. open-fugu rebuilds both of Sakana's
+Fugu coordinators as idiomatic **LangGraph** graphs over a shared worker layer —
+and routes *every* model call through LangChain — so the whole system reads as one
+clean, hackable reference for *learned* multi-agent orchestration.
 
-A small, learned **coordinator** decides — per task — *which* model in a diverse pool
-does *what*, then orchestrates them to a single answer. open-fugu reimplements **both**
-coordinators from Sakana AI's Fugu research as idiomatic **LangGraph** graphs:
-
-- **TRINITY** — a 0.6B coordinator + a tiny linear head (trained with **sep-CMA-ES**) that,
-  each turn, routes `(model, role)` over a **cyclic** thinker → worker → verifier loop; the
-  loop stops when a verifier says `ACCEPT`.
-- **Conductor** — a coordinator that emits an **agentic-workflow plan** (subtasks + model
-  assignments + a selective access graph), executed as a **recursive** DAG where each step
-  sees only the outputs it's routed.
-
-Both run over the same worker pool, return a `str`, and take a `CostLedger`. **Every LLM call
-goes through LangChain** (`ChatOpenAI` / `init_chat_model` + `.invoke()`) — no raw provider
-SDKs. The two graphs are a clean reference for *learned* multi-agent coordination on LangGraph.
-
-## Quickstart
-
-```bash
-git clone https://github.com/emanueleielo/open-fugu && cd open-fugu
-pip install -e ".[dev]"            # core + pytest/ruff (Conductor, serve, CLI — no GPU)
-
-# Zero keys, zero spend — runs the REAL graphs with deterministic mock workers:
-fugu --self-test                   # offline smoke of both coordinators (exit 0/1)
-fugu --demo                        # offline demo: TRINITY routing trace + Conductor plan
+```text
+   your task ─▶  coordinator (learned)  ─▶  pool of LLM workers  ─▶  one answer
+                 ├─ TRINITY   : cyclic thinker→worker→verifier loop
+                 └─ Conductor : plan → execute (recursive DAG, routed context)
 ```
 
-Then add keys and route a real problem:
+## Try it in 30 seconds — no keys, no GPU
 
 ```bash
-cp .env.example .env               # add OPENROUTER_API_KEY (one key reaches every worker)
-
-fugu conduct "Plan and solve: a train goes 240 km at 80 km/h — how long does it take?"
-fugu route   "<your problem>"      # TRINITY  (needs the [train] extra + a checkpoint)
+pip install -e ".[dev]"
+fugu --demo         # runs BOTH coordinators offline on a toy problem
+fugu --self-test    # CI-style smoke of both graphs; exits 0 / 1
 ```
 
-Serve it behind an **OpenAI-compatible** endpoint (stdlib only, no extra deps):
+`--demo` and `--self-test` drive the **real** LangGraph graphs with deterministic
+mock workers — zero spend, zero keys. To go live, drop in one key:
 
 ```bash
-fugu serve                         # POST /v1/chat/completions · GET /v1/models · /health
-# offline: FUGU_MOCK=1 fugu serve  (no keys)
+cp .env.example .env                       # one OPENROUTER_API_KEY reaches every worker
+fugu conduct "Plan, then solve: <your problem>"
+```
+
+## Two coordinators, one worker layer
+
+Both graphs return a plain `str`, accept a `CostLedger`, and expose injectable seams
+so you can drive the entire graph in a unit test with no network.
+
+<details open>
+<summary><b>TRINITY</b> — a cyclic, three-role loop (the low-latency head)</summary>
+
+A frozen **0.6B Qwen3** + a tiny linear head (trained with **sep-CMA-ES**) reads the
+penultimate-token hidden state and, each turn, picks **which model** plays **which
+role**:
+
+- **worker** drafts a candidate answer;
+- **thinker** never answers — it emits a one-shot `suggestion` + role hint that steers
+  the next turn;
+- **verifier** replies `ACCEPT` (stop) or `REJECT` (keep going).
+
+Implemented as a single self-looping LangGraph node — the natural shape for a cyclic,
+multi-turn policy.
+</details>
+
+<details open>
+<summary><b>Conductor</b> — a recursive plan→execute DAG (the high-quality head)</summary>
+
+A planner emits an agentic workflow as three aligned lists — *subtasks*, *one model
+per step*, and *which earlier outputs each step may read*. The executor runs the steps
+with **selective context routing** (a step sees only what it's routed, never the whole
+transcript), and any step can **recurse** back into the planner, bounded by depth.
+</details>
+
+> Full walkthrough of both graphs and the all-LangChain invariant: **[docs/DESIGN.md](docs/DESIGN.md)**.
+
+## Three ways to drive it
+
+```bash
+# 1) CLI
+fugu route   "<q>"     # via TRINITY
+fugu conduct "<q>"     # via Conductor
+```
+
+```python
+# 2) Library
+from open_fugu.scaffold.conductor import run_conductor
+print(run_conductor("Derive the quadratic formula, then state it in one line."))
+```
+
+```bash
+# 3) OpenAI-compatible server (stdlib only — no FastAPI/uvicorn)
+fugu serve   # POST /v1/chat/completions · GET /v1/models · /health
 curl localhost:8000/v1/chat/completions -H 'Content-Type: application/json' \
-  -d '{"model":"fugu-conductor","messages":[{"role":"user","content":"hello"}]}'
+  -d '{"model":"fugu-conductor","messages":[{"role":"user","content":"hi"}]}'
 ```
 
-TRINITY training/eval need the heavier extra: `pip install -e ".[train]"` (torch + transformers).
-Benchmarks are pulled from Hugging Face at runtime by the loaders (nothing is redistributed).
+Point any OpenAI client at the server: the pool stays hidden, you get one answer back.
 
-## What's here
+## Train your own
 
-| Stage | What | Status | Proof |
-|---|---|---|---|
-| **Replicate** | both coordinators as LangGraph graphs (cyclic TRINITY + recursive Conductor) | ✅ | [`scaffold/`](src/open_fugu/scaffold) · [DESIGN](docs/DESIGN.md) |
-| **Train** | faithful sep-CMA-ES loop for the 0.6B TRINITY head (runs to checkpoints) | ✅ | [`training/`](src/open_fugu/training) · [RESULTS](RESULTS.md) |
-| **Evaluate** | reproducible held-out harness: coordinator vs pool vs per-question oracle, with routing trace | ✅ | [`scripts/run_eval.py`](scripts/run_eval.py) · `fugu eval` |
-| **Serve** | OpenAI-compatible endpoint + unified `fugu` CLI + offline mock mode | ✅ | [`serve/`](src/open_fugu/serve) · [`cli.py`](src/open_fugu/cli.py) |
-| **Test** | network-free pytest suite (offline via `FUGU_MOCK=1`) | ✅ | [`tests/`](tests) · [CI](.github/workflows/ci.yml) |
+The faithful **sep-CMA-ES** loop ships as a first-class feature — train a coordinator
+against *your* pool, no Sakana weights required:
 
-## Results — honestly
+```bash
+pip install -e ".[train]"     # adds torch + transformers
+fugu train                    # sep-CMA-ES; writes a checkpoint per generation
+fugu eval                     # held-out: coordinator vs each worker vs a per-question oracle
+```
 
-open-fugu demonstrates the **method and mechanism** faithfully: the architecture initializes
-correctly (identity at δ=0), the cyclic loop enforces the three roles and terminates on
-`ACCEPT`, the sep-CMA-ES loop runs to checkpoints, and the eval harness is reproducible. It is
-**not** a SOTA/leaderboard result — the papers use frontier pools; an affordable open pool is a
-different regime, and we make no cross-regime comparison.
+## Faithful — and honest about the limits
 
-→ See **[RESULTS.md](RESULTS.md)** for what we show (and what we don't), including the `w_turn`
-shaping-term insight, and **[docs/METHODOLOGY.md](docs/METHODOLOGY.md)** for *when* learned
-routing pays.
+open-fugu reproduces the *mechanism*: identity at init (δ=0), the three roles that
+genuinely emerge, an `ACCEPT`-terminated loop, and a training loop that runs to
+convergence — all on an affordable **open** pool. That's a demonstration of the method,
+**not** a leaderboard number (the papers route frontier pools — a different regime, and
+we make no cross-regime claim).
 
-## Why LangGraph?
+| Read this | For |
+|---|---|
+| **[RESULTS.md](RESULTS.md)** | what we show — incl. the `w_turn` shaping-term insight |
+| **[docs/DEVIATIONS.md](docs/DEVIATIONS.md)** | every delta from the papers, with provenance tags |
+| **[docs/METHODOLOGY.md](docs/METHODOLOGY.md)** | *when* learned routing actually pays off |
 
-TRINITY is a **cyclic** multi-turn loop; Conductor is **recursive**. Both are stateful graphs
-with cycles — exactly what LangGraph models natively. The implementation leans into that:
-TRINITY is a single self-looping node (`Command(goto=...)`), Conductor a cursor-advancing graph
-with bounded recursion. See **[docs/DESIGN.md](docs/DESIGN.md)** and the documented
-**[deviations](docs/DEVIATIONS.md)** from the papers.
+## Citing
 
-## Related work
+Please cite this repository ([CITATION.cff](CITATION.cff)) and the papers it
+reimplements — TRINITY (`arXiv:2512.04695`) and Conductor (`arXiv:2512.04388`).
 
-This is an **independent** reimplementation and not the only Fugu replication.
-[the reverse-engineered reference](the reverse-engineered reference) is a valuable, checkpoint-verified
-reverse-engineering and is strong on serving/CLI surface and fidelity proofs — we build on its
-public findings gratefully (e.g. the `w_turn` value and its flagged-uncertain sign). It is built
-on raw `litellm`; open-fugu takes a different implementation path, summarized below.
+---
 
-Where open-fugu differs, stated factually:
+**Disclaimer.** An independent, unaffiliated reimplementation of the methods described
+in the TRINITY and Conductor papers. Not affiliated with, endorsed by, or connected to
+Sakana AI. _"Fugu"_ is a trademark of Sakana AI, used here only to name what this project
+reimplements.
 
-- **LangChain/LangGraph-native throughout** — both coordinators are idiomatic LangGraph graphs
-  and every LLM call flows through LangChain.
-- **The faithful sep-CMA-ES TRINITY loop is implemented and run** to our own checkpoints, with a
-  reproducible held-out eval harness shipped as a tool.
-- **The `w_turn` sign is exposed and exercised** as a knob (`FUGU_W_TURN`) — an empirical data
-  point on our replica (not a claim about Sakana's ground truth).
-- **A network-free pytest suite** and explicit, tagged **provenance** on non-obvious constants.
-
-## Citation
-
-If you use open-fugu, please cite this repo ([CITATION.cff](CITATION.cff)) **and** the original
-Sakana AI papers it reimplements:
-
-- TRINITY — arXiv:2512.04695
-- Conductor — arXiv:2512.04388
-
-## Disclaimer
-
-open-fugu is an **independent, unaffiliated** open-source reimplementation of the methods
-described in the TRINITY and Conductor papers. It is **not** affiliated with, endorsed by, or
-connected to Sakana AI. *"Fugu"* is a trademark of Sakana AI, used here only to describe what
-this project reimplements.
-
-## License
-
-[Apache-2.0](LICENSE).
+**License.** [Apache-2.0](LICENSE).
