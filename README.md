@@ -2,9 +2,9 @@
 
 # 🐡 open-fugu
 
-**Sakana AI's _Fugu_, rebuilt on LangGraph** — two learned LLM coordinators,
-**TRINITY** + **Conductor**, that you can run offline, serve behind one endpoint,
-and train yourself.
+**Sakana AI's _Fugu_, rebuilt on LangGraph** — two trained coordinators,
+**TRINITY** + **Conductor**, that orchestrate a pool of LLMs, run offline,
+serve behind one endpoint, and train yourself.
 
 [![CI](https://github.com/emanueleielo/open-fugu/actions/workflows/ci.yml/badge.svg)](https://github.com/emanueleielo/open-fugu/actions/workflows/ci.yml)
 [![Built with LangChain](https://img.shields.io/badge/Built%20with-LangChain-1C3C3C?logo=langchain&logoColor=white)](https://github.com/langchain-ai/langchain)

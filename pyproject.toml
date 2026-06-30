@@ -1,7 +1,7 @@
 [project]
 name = "open-fugu"
 version = "0.1.0"
-description = "Open-source replication of Sakana AI's Fugu (TRINITY + Conductor) — learned multi-agent LLM coordination, built on LangChain / LangGraph."
+description = "Open-source reimplementation of Sakana AI's Fugu (TRINITY + Conductor) — trained coordinators that orchestrate a pool of LLMs, built on LangChain / LangGraph."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
