@@ -28,12 +28,12 @@ open-fugu is not affiliated with, endorsed by, or connected to Sakana AI.
 "Fugu" is a trademark of Sakana AI; it is used here only descriptively, to
 identify the system this project reimplements.
 
-open-fugu also builds gratefully on the public findings of the independent
-the reverse-engineered reference reverse-engineering effort (the reverse-engineered reference,
-Apache-2.0) — notably the checkpoint-verified mechanism, the `w_turn` shaping
-value (with its flagged-uncertain sign), and the router system prompt. the reverse-engineered reference
-is a separate project; open-fugu's implementation (LangChain/LangGraph-native,
-with its own module layout and its own training run) is distinct.
+The faithful constants open-fugu reproduces trace to Sakana AI's publicly
+released artifacts — the `w_turn` shaping value to the released `es_log.json`,
+and the router system prompt and core mechanism to the released author code —
+together with public, checkpoint-verified reverse-engineering of the same.
+open-fugu's implementation (LangChain/LangGraph-native, with its own module
+layout and its own training run) is independent and original.
 
 ---
 

@@ -27,8 +27,8 @@ suggestion/suggested_role channel instead, and we follow the code).
 faithful ``step_trinity`` **terminates the run with reward 0** (an empty final
 answer ⇒ ``verify`` scores 0); that 0 is what teaches the policy not to verify
 before there is anything to verify. A knob (``cold_verifier="reroute"`` or env
-``FUGU_COLD_VERIFIER=reroute``) reproduces the reference's deliberate deviation of
-re-routing the cold verifier to a worker instead, for A/B comparison.
+``FUGU_COLD_VERIFIER=reroute``) reproduces the reverse-engineered reference's
+deliberate deviation of re-routing the cold verifier to a worker instead, for A/B comparison.
 
 The loop **stops on ACCEPT or after ``max_turns`` (=5)**; the final answer is the
 last solver answer (``O_τ``), or "" if no solver ever ran.

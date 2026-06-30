@@ -63,9 +63,9 @@ those logs. [EXEC]
 
 ## 3. The `w_turn` shaping term: an empirical data point [EXEC]
 
-The the reverse-engineered reference reference reconstruction uses `w_turn = +0.10` but explicitly flags
-both the sign and the normalization as uncertain (`[INFER]`). Our run provides a
-concrete empirical data point on that open question.
+Sakana's released `es_log.json` records `w_turn = +0.10`, but its sign and
+normalization are flagged uncertain by the public reverse-engineering of Fugu
+(`[INFER]`). Our run provides a concrete empirical data point on that open question.
 
 With `w_turn = +0.10` (positive), the turn term rewards longer trajectories: the
 policy learns to keep taking turns and the verifier / early-accept pattern is

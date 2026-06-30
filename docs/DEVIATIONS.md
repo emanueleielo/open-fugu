@@ -6,8 +6,8 @@ open-fugu does, and why.  These are engineering deltas — not wins or losses.
 Provenance tags: `[CODE]` = verified in source, `[EXEC]` = observed at runtime,
 `[DATA]` = from a log or data file, `[INFER]` = reasoned from indirect evidence.
 
-Reference: arXiv:2512.04695 (TRINITY / Fugu papers) and the checkpoint-verified
-reverse-engineering of Fugu.
+Reference: arXiv:2512.04695 (TRINITY / Fugu papers), Sakana's released artifacts
+(`es_log.json`, author code), and the public checkpoint-verified reverse-engineering of Fugu.
 
 ---
 
@@ -35,7 +35,7 @@ reverse-engineering of Fugu.
 
 | | Detail |
 |---|---|
-| **Paper / reference** | The released `es_log.json` records `w_turn = +0.10` [DATA]. The reverse-engineering of Fugu explicitly flags both the sign and the normalization as uncertain: `[INFER]`. |
+| **Paper / reference** | The released `es_log.json` records `w_turn = +0.10` [DATA]. The public reverse-engineering of Fugu flags both the sign and the normalization as uncertain: `[INFER]`. |
 | **open-fugu** | `w_turn` defaults to `+0.10` (matching the reference value) but is fully configurable via the `FUGU_W_TURN` environment variable or the `w_turn` argument to `train_trinity`. The normalization divisor is similarly exposed as `turn_norm` / `FUGU_TURN_NORM`. Negative values are accepted. See `src/open_fugu/training/trinity_fitness.py`. [CODE] |
 | **Why** | With `w_turn = +0.10` (positive), the turn term rewards longer trajectories: training data showed `T̄` rising from 2.23 to 3.91 across generations while verifier usage fell from 678 to 320 calls — the policy learns to keep taking turns and early-accept is suppressed. A negative `w_turn` penalizes longer runs instead, restoring incentive for the verifier to terminate early. Since the paper's ground-truth sign is not publicly released and the reference flags it as `[INFER]`, exposing this as a knob is more honest than hardcoding either choice. See RESULTS.md §3 for the empirical data point on our replica. [EXEC] |
 
@@ -46,7 +46,7 @@ reverse-engineering of Fugu.
 | | Detail |
 |---|---|
 | **Paper / reference** | The checkpoint-verified `step_trinity` terminates the run when a verifier is chosen before any solver has answered, producing an empty final answer (reward 0). This is the signal that teaches the policy not to verify before there is anything to verify. |
-| **reference deviation** | the reverse-engineered reference documents an explicit deviation: re-routing the cold verifier to a worker instead of terminating. |
+| **Reference deviation** | The reverse-engineered reference documents an explicit deviation: re-routing the cold verifier to a worker instead of terminating. |
 | **open-fugu** | The faithful `terminate` behavior is the default. The `reroute` variant is selectable via `cold_verifier="reroute"` (argument to `run_trinity`) or `FUGU_COLD_VERIFIER=reroute` (environment variable). See `src/open_fugu/scaffold/trinity_loop.py`. [CODE] |
 | **Why** | Faithfulness is the primary goal; the `reroute` option exists for A/B comparison with that documented deviation, not as the recommended setting. |
 
