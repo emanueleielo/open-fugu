@@ -148,9 +148,18 @@ def build_chat_model(
         extra_body["provider"] = {"sort": "throughput", "allow_fallbacks": True}
     if spec.reasoning:
         extra_body["reasoning"] = {"enabled": True}
+    api_key = OR_KEYS.current() or settings.openrouter_api_key
+    if not api_key:
+        # Fail loudly: with api_key=None, ChatOpenAI silently falls back to the
+        # OPENAI_API_KEY env var and would send the user's OpenAI key to openrouter.ai.
+        raise RuntimeError(
+            "OPENROUTER_API_KEY is not set (looked in the environment and .env); "
+            "it is required to reach the worker pool. Set it, or use FUGU_MOCK=1 / "
+            "--mock for the offline demo."
+        )
     return ChatOpenAI(
         model=spec.openrouter_model,
-        api_key=OR_KEYS.current() or settings.openrouter_api_key,
+        api_key=api_key,
         base_url="https://openrouter.ai/api/v1",
         max_tokens=max_tokens,
         temperature=temperature,
