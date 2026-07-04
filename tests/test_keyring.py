@@ -88,6 +88,14 @@ def test_429_rate_limit_is_not_credit_exhaustion():
     assert not looks_like_credit_exhaustion(Exception("429 Too Many Requests"))
 
 
+def test_429_mentioning_quota_is_not_credit_exhaustion():
+    # Providers often word rate limits as "quota"; a clean 429 must never rotate keys.
+    assert not looks_like_credit_exhaustion(_Err("Rate limit quota exceeded", status_code=429))
+    exc = Exception("quota exceeded for this minute")
+    exc.response = SimpleNamespace(status_code=429)
+    assert not looks_like_credit_exhaustion(exc)
+
+
 def test_generic_error_is_not_credit_exhaustion():
     assert not looks_like_credit_exhaustion(Exception("connection reset"))
 

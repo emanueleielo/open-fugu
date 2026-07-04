@@ -88,6 +88,10 @@ def looks_like_credit_exhaustion(exc: BaseException) -> bool:
         status = getattr(getattr(exc, "response", None), "status_code", None)
     if status == 402:
         return True
+    if status is not None:
+        # A clean non-402 status (e.g. a 429 "rate limit quota exceeded") is never
+        # credit exhaustion, whatever its message says.
+        return False
     msg = str(exc).lower()
     if "402" in msg and "credit" in msg:
         return True
