@@ -2,11 +2,9 @@
 
 The coordinator module (trinity_head.TrinityCoordinator) needs torch + the 0.6B
 model, so it is exercised in manual/integration runs, not in this fast unit suite.
+The loop itself is torch-free, so these tests run on a core-only install (CI).
 """
 from __future__ import annotations
-
-import pytest
-pytest.importorskip("torch")
 
 from open_fugu.scaffold import extract_thought, is_accept, parse_thinker, run_trinity
 
