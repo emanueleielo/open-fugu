@@ -18,6 +18,12 @@ def test_is_accept_robust():
     assert not is_accept("no")
 
 
+def test_is_accept_first_verdict_wins():
+    assert not is_accept("REJECT — I cannot ACCEPT this answer.")
+    assert not is_accept("**REJECT**: the response should not be ACCEPTed; ACCEPT only if fixed")
+    assert is_accept("**ACCEPT** — no reason to REJECT it.")
+
+
 def test_loop_stops_on_accept():
     script = [(3, "thinker"), (0, "worker"), (5, "verifier")]
     seen: list[tuple[int, str]] = []

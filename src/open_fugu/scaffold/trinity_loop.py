@@ -181,14 +181,19 @@ def parse_thinker(text: str) -> tuple[str | None, str | None]:
 
 
 def is_accept(text: str) -> bool:
-    """True if a verifier output signals acceptance (an ``ACCEPT`` token).
+    """True if a verifier output signals acceptance (an ``ACCEPT`` verdict).
 
     Robust to surrounding punctuation/case, e.g. "ACCEPT.", "accept:" — matches
-    ACCEPT as a standalone word, not as a substring of another word.
+    ACCEPT as a standalone word, not as a substring of another word. The verifier
+    is asked to START with its verdict, so the FIRST ``ACCEPT``/``REJECT`` word
+    decides: "REJECT — I cannot ACCEPT this" is a rejection.
     """
     for raw in text.split():
-        if raw.strip(".,:;!?\"'()[]").upper() == "ACCEPT":
+        word = raw.strip(".,:;!?\"'()[]*").upper()
+        if word == "ACCEPT":
             return True
+        if word == "REJECT":
+            return False
     return False
 
 
