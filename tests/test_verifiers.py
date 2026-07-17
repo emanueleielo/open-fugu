@@ -5,7 +5,7 @@ import time
 
 from open_fugu.data.schema import Problem, VerifyType
 from open_fugu.eval import run_code, verify
-from open_fugu.eval.sandbox import extract_code
+from open_fugu.eval.sandbox import extract_code, run_bigcodebench
 
 
 def _math(answer: str) -> Problem:
@@ -77,3 +77,29 @@ def test_sandbox_captures_error():
     res = run_code("raise ValueError('boom')\n")
     assert not res.ok
     assert "boom" in res.stderr
+
+
+_BCB_HARNESS = """
+import unittest
+class T(unittest.TestCase):
+    def test_a(self):
+        self.assertEqual(f(), 2)
+"""
+
+
+def test_bigcodebench_scores_real_tests():
+    assert run_bigcodebench("def f():\n    return 2\n", _BCB_HARNESS, None) == 1.0
+    assert run_bigcodebench("def f():\n    return 1\n", _BCB_HARNESS, None) == 0.0
+
+
+def test_bigcodebench_score_line_cannot_be_forged():
+    # A candidate that prints a fake score line and exits before the tests run
+    # must not be credited.
+    forged = (
+        "import os\n"
+        "print('FUGU_SCORE 1 0', flush=True)\n"
+        "print('FUGU_SCORE x 1 0', flush=True)\n"
+        "os._exit(0)\n"
+        "def f():\n    return 1\n"
+    )
+    assert run_bigcodebench(forged, _BCB_HARNESS, None) == 0.0

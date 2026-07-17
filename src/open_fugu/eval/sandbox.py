@@ -28,6 +28,7 @@ import json
 import os
 import re
 import resource
+import secrets
 import shutil
 import signal
 import subprocess
@@ -285,34 +286,46 @@ def run_bigcodebench(code: str, harness: str, entry_point: str | None, timeout: 
     Returns 1.0 if every test passes, else the fraction of passing tests (0.0 on
     import/collection error). ``entry_point`` is accepted for API symmetry; the
     bare-name convention means we don't need to alias it.
+
+    The score line carries a per-run random nonce that is fed on stdin (never
+    written into the script), so a candidate cannot forge a passing score by
+    simply printing a ``FUGU_SCORE`` line and exiting before the tests run. This
+    raises the bar against reward hacking; it is not a boundary against code
+    that deliberately introspects the harness (see SECURITY.md).
     """
+    nonce = secrets.token_hex(16)
     runner = textwrap.dedent(
         """
-        import sys, unittest
+        import sys as _fugu_sys
+        _fugu_nonce = _fugu_sys.stdin.readline().strip()
 
         {code}
 
         {harness}
 
         if __name__ == "__main__":
+            import sys, unittest
             suite = unittest.TestLoader().loadTestsFromModule(sys.modules["__main__"])
             res = unittest.TextTestRunner(verbosity=0).run(suite)
             total = res.testsRun
             failed = len(res.failures) + len(res.errors)
             # Emit a parseable score line for the parent to read.
-            print("FUGU_SCORE", total, failed)
+            print("FUGU_SCORE", _fugu_nonce, total, failed)
             sys.exit(0)
         """
     ).strip().format(code=code, harness=harness)
 
-    res = run_code(runner, timeout=timeout)
+    res = run_code(runner, stdin=nonce + "\n", timeout=timeout)
     for line in reversed(res.stdout.splitlines()):
-        if line.startswith("FUGU_SCORE"):
-            _, total_s, failed_s = line.split()
-            total, failed = int(total_s), int(failed_s)
-            if total == 0:
+        parts = line.split()
+        if len(parts) == 4 and parts[0] == "FUGU_SCORE" and parts[1] == nonce:
+            try:
+                total, failed = int(parts[2]), int(parts[3])
+            except ValueError:
+                continue
+            if total <= 0:
                 return 0.0
-            return (total - failed) / total
+            return max(0.0, (total - failed) / total)
     return 0.0  # harness failed to run / collect (e.g. solution import error)
 
 
