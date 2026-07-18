@@ -5,7 +5,7 @@ import time
 
 from open_fugu.data.schema import Problem, VerifyType
 from open_fugu.eval import run_code, verify
-from open_fugu.eval.sandbox import extract_code, run_bigcodebench
+from open_fugu.eval.sandbox import extract_code, run_bigcodebench, run_functional_tests
 
 
 def _math(answer: str) -> Problem:
@@ -103,3 +103,16 @@ def test_bigcodebench_score_line_cannot_be_forged():
         "def f():\n    return 1\n"
     )
     assert run_bigcodebench(forged, _BCB_HARNESS, None) == 0.0
+
+
+def test_functional_tests_ignore_candidate_prints():
+    tests = [
+        {"input": "1\n2", "output": "3", "testtype": "functional"},
+        {"input": "[1, 2]\n[3]", "output": "[1, 2, 3]", "testtype": "functional"},
+    ]
+    clean = "def add(a, b):\n    return a + b\n"
+    noisy = "print('loading')\ndef add(a, b):\n    print('debug', a, b)\n    return a + b\n"
+    assert run_functional_tests(clean, tests) == 1.0
+    assert run_functional_tests(noisy, tests) == 1.0
+    wrong = "def add(a, b):\n    return a\n"
+    assert run_functional_tests(wrong, tests) == 0.0

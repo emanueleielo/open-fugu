@@ -211,6 +211,7 @@ def run_stdin_tests(code: str, tests: list[dict], timeout: float = 10.0) -> floa
 _FUNC_HARNESS = textwrap.dedent(
     """
     import ast, json, sys
+    _fugu_marker = sys.stdin.readline().strip()
 
     {candidate}
 
@@ -233,7 +234,8 @@ _FUNC_HARNESS = textwrap.dedent(
     raw = sys.stdin.read()
     args = [ast.literal_eval(ln) for ln in raw.splitlines() if ln.strip() != ""]
     result = fn(*args)
-    print(json.dumps(result))
+    print()
+    print(_fugu_marker, json.dumps(result))
     """
 ).strip()
 
@@ -252,13 +254,26 @@ def run_functional_tests(code: str, tests: list[dict], timeout: float = 10.0) ->
         harness = _FUNC_HARNESS.format(
             candidate=code, entry=t.get("entry_point") or entry
         )
-        res = run_code(harness, stdin=t.get("input", ""), timeout=timeout)
+        # The return value is printed on a line tagged with a per-run marker so
+        # the candidate's own prints (debug output, at import or inside the
+        # call) do not corrupt the comparison.
+        marker = "FUGU_RESULT_" + secrets.token_hex(16)
+        res = run_code(harness, stdin=f"{marker}\n{t.get('input', '')}", timeout=timeout)
         if not (res.ok and not res.timed_out):
             continue
-        expected = t.get("output", "")
-        if _functional_equal(res.stdout, expected):
+        got = _tagged_output(res.stdout, marker)
+        if got is not None and _functional_equal(got, t.get("output", "")):
             passed += 1
     return passed / len(tests)
+
+
+def _tagged_output(stdout: str, marker: str) -> str | None:
+    """The payload of the last ``<marker> <payload>`` line, or None if absent."""
+    prefix = marker + " "
+    for line in reversed(stdout.splitlines()):
+        if line.startswith(prefix):
+            return line[len(prefix):]
+    return None
 
 
 def _functional_equal(got_stdout: str, expected: str) -> bool:
