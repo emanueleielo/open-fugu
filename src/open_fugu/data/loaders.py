@@ -9,6 +9,7 @@ Each loader returns list[Problem]. Register new sources in LOADERS.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import pickle
 import random
@@ -103,18 +104,36 @@ def load_gpqa_diamond(limit: int | None = None) -> list[Problem]:
     return out
 
 
+class _DataOnlyUnpickler(pickle.Unpickler):
+    """Unpickler that refuses every global, so only plain data can be loaded.
+
+    The LiveCodeBench private-test blobs are downloaded from the Hub at runtime;
+    a regular ``pickle.loads`` on them would execute arbitrary code if the dataset
+    (or the download path) were ever tampered with. The legitimate payload is a
+    JSON string, which needs no globals at all.
+    """
+
+    def find_class(self, module: str, name: str):
+        raise pickle.UnpicklingError(
+            f"refusing to load global {module}.{name} from a dataset pickle"
+        )
+
+
 def _lcb_test_cases(raw: str) -> list[dict]:
     """Decode a LiveCodeBench test-case blob into [{"input","output","testtype"}, ...].
 
     Public cases are plain JSON strings. Private cases are base64 + zlib + pickle
     compressed and unpickle to a JSON *string* that needs a second json.loads.
+    The pickle is loaded with :class:`_DataOnlyUnpickler` (no globals, so no code
+    execution).
     """
     if not raw:
         return []
     try:
         decoded = json.loads(raw)
     except (json.JSONDecodeError, TypeError):
-        decoded = pickle.loads(zlib.decompress(base64.b64decode(raw.encode("utf-8"))))
+        blob = zlib.decompress(base64.b64decode(raw.encode("utf-8")))
+        decoded = _DataOnlyUnpickler(io.BytesIO(blob)).load()
     if isinstance(decoded, str):
         decoded = json.loads(decoded)
     return decoded
