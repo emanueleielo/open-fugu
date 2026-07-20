@@ -6,7 +6,17 @@ import json
 
 import pytest
 
-from open_fugu.serve.app import _coordinator_from_model, chat_completion, list_models, route
+import http.client
+import threading
+
+from open_fugu.serve.app import (
+    MAX_BODY_BYTES,
+    _coordinator_from_model,
+    chat_completion,
+    create_server,
+    list_models,
+    route,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -75,3 +85,53 @@ def test_chat_completion_pure_function():
     assert resp["choices"][0]["finish_reason"] == "stop"
     # list_models is consistent with the pure function path
     assert list_models()["object"] == "list"
+
+
+@pytest.fixture
+def live_server():
+    """A real server on an ephemeral loopback port (no external network)."""
+    httpd = create_server("127.0.0.1", 0)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield httpd.server_address[1]
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def _post(port: int, body: bytes, headers: dict) -> tuple[int, dict]:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        conn.putrequest("POST", "/v1/chat/completions", skip_accept_encoding=True)
+        for k, v in headers.items():
+            conn.putheader(k, v)
+        conn.endheaders()
+        if body:
+            conn.send(body)
+        resp = conn.getresponse()
+        return resp.status, json.loads(resp.read())
+    finally:
+        conn.close()
+
+
+def test_live_server_round_trip(live_server):
+    body = json.dumps({"messages": [{"role": "user", "content": "2+2?"}]}).encode()
+    status, resp = _post(live_server, body, {"Content-Length": str(len(body))})
+    assert status == 200 and resp["object"] == "chat.completion"
+
+
+def test_negative_content_length_is_rejected_not_hung(live_server):
+    # rfile.read(-1) would block until the client hangs up; must answer 400 instead.
+    status, resp = _post(live_server, b"", {"Content-Length": "-1"})
+    assert status == 400 and "error" in resp
+
+
+def test_non_integer_content_length_is_400(live_server):
+    status, _ = _post(live_server, b"", {"Content-Length": "abc"})
+    assert status == 400
+
+
+def test_oversized_body_is_413(live_server):
+    status, resp = _post(live_server, b"", {"Content-Length": str(MAX_BODY_BYTES + 1)})
+    assert status == 413 and "error" in resp

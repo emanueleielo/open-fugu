@@ -136,15 +136,44 @@ def route(method: str, path: str, body: bytes) -> tuple[int, dict]:
     return _error(404, f"no route for {method} {path}", etype="not_found")
 
 
+# Upper bound on a request body. A chat request is a few KB; without a cap a
+# client could make the server buffer an arbitrarily large body in memory.
+MAX_BODY_BYTES = 1024 * 1024
+
+
+def _content_length(raw: str | None) -> int | tuple[int, dict]:
+    """Validate a ``Content-Length`` header: the length, or an error response.
+
+    A missing header means an empty body. Negative or non-integer values are
+    rejected (``rfile.read(-1)`` would block until the client closes the
+    connection), as is anything above :data:`MAX_BODY_BYTES`.
+    """
+    if raw is None or raw.strip() == "":
+        return 0
+    try:
+        length = int(raw)
+    except ValueError:
+        return _error(400, "invalid Content-Length header")
+    if length < 0:
+        return _error(400, "invalid Content-Length header")
+    if length > MAX_BODY_BYTES:
+        return _error(413, f"request body exceeds {MAX_BODY_BYTES} bytes")
+    return length
+
+
 class _FuguHandler(BaseHTTPRequestHandler):
     """Thin I/O shell: read the body, delegate to :func:`route`, write JSON."""
 
     server_version = "open-fugu/0.1"
 
     def _handle(self, method: str) -> None:
-        length = int(self.headers.get("Content-Length", 0) or 0)
-        body = self.rfile.read(length) if length else b""
-        status, payload = route(method, self.path, body)
+        length = _content_length(self.headers.get("Content-Length"))
+        if isinstance(length, tuple):
+            status, payload = length
+            self.close_connection = True  # the unread body must not be parsed as a request
+        else:
+            body = self.rfile.read(length) if length else b""
+            status, payload = route(method, self.path, body)
         data = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
