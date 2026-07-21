@@ -12,6 +12,7 @@ import threading
 from open_fugu.serve.app import (
     MAX_BODY_BYTES,
     _coordinator_from_model,
+    _extract_problem,
     chat_completion,
     create_server,
     list_models,
@@ -135,3 +136,22 @@ def test_non_integer_content_length_is_400(live_server):
 def test_oversized_body_is_413(live_server):
     status, resp = _post(live_server, b"", {"Content-Length": str(MAX_BODY_BYTES + 1)})
     assert status == 413 and "error" in resp
+
+
+def test_content_part_arrays_are_flattened_to_text():
+    msgs = [{"role": "user", "content": [
+        {"type": "text", "text": "What is 2+2?"},
+        {"type": "image_url", "image_url": {"url": "http://x"}},
+    ]}]
+    assert _extract_problem(msgs) == "What is 2+2?"
+    assert _extract_problem([{"role": "user", "content": "plain"}]) == "plain"
+
+
+@pytest.mark.parametrize("body", [
+    {"messages": ["hi"]},                                # message not an object
+    ["not", "an", "object"],                             # body not an object
+    {"messages": [{"role": "user", "content": 42}]},     # bad content type
+])
+def test_malformed_requests_are_400_not_500(body):
+    status, resp = route("POST", "/v1/chat/completions", json.dumps(body).encode())
+    assert status == 400 and resp["error"]["type"] == "invalid_request_error"

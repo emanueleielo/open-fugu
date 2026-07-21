@@ -48,12 +48,33 @@ def _coordinator_from_model(model: str | None) -> str:
     return name if name in COORDINATORS else DEFAULT_COORDINATOR
 
 
+def _content_text(content) -> str:
+    """Text of an OpenAI message ``content``: a string, or a list of content parts.
+
+    Clients that send the array form (``[{"type": "text", "text": ...}, ...]``)
+    get their text parts joined; non-text parts (images, audio) are ignored.
+    """
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            part["text"] if isinstance(part, dict) and isinstance(part.get("text"), str)
+            else part if isinstance(part, str) else ""
+            for part in content
+        ).strip()
+    raise ValueError("message 'content' must be a string or a list of content parts")
+
+
 def _extract_problem(messages: list[dict]) -> str:
     """The problem text from OpenAI ``messages``: the last user turn, else all joined."""
-    user_turns = [m.get("content", "") for m in messages if m.get("role") == "user"]
+    if not all(isinstance(m, dict) for m in messages):
+        raise ValueError("each entry in 'messages' must be an object")
+    user_turns = [_content_text(m.get("content")) for m in messages if m.get("role") == "user"]
     if user_turns:
-        return str(user_turns[-1])
-    return "\n".join(str(m.get("content", "")) for m in messages).strip()
+        return user_turns[-1]
+    return "\n".join(_content_text(m.get("content")) for m in messages).strip()
 
 
 def list_models() -> dict:
@@ -75,6 +96,8 @@ def chat_completion(payload: dict) -> dict:
     coordinator). Token usage is the REAL measured worker spend via a
     ``CostLedger`` (zero in mock mode, which bypasses the network).
     """
+    if not isinstance(payload, dict):
+        raise ValueError("request body must be a JSON object")
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages:
         raise ValueError("'messages' must be a non-empty list")
