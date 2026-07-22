@@ -20,7 +20,11 @@ exposed over the wire — clients see only the final answer.
 from __future__ import annotations
 
 import argparse
+import hmac
+import ipaddress
 import json
+import os
+import sys
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -134,15 +138,37 @@ def _error(status: int, message: str, etype: str = "invalid_request_error") -> t
     return status, {"error": {"message": message, "type": etype}}
 
 
-def route(method: str, path: str, body: bytes) -> tuple[int, dict]:
+# Optional shared secret. When set, every /v1/* request must carry
+# ``Authorization: Bearer <key>`` (what OpenAI clients send as their api_key).
+API_KEY_ENV = "FUGU_SERVE_API_KEY"
+
+
+def _authorized(authorization: str | None) -> bool:
+    """True if no key is configured, or the bearer token matches it."""
+    expected = os.getenv(API_KEY_ENV, "")
+    if not expected:
+        return True
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer":
+        return False
+    return hmac.compare_digest(token.strip().encode(), expected.encode())
+
+
+def route(
+    method: str, path: str, body: bytes, authorization: str | None = None
+) -> tuple[int, dict]:
     """Pure request router: ``(method, path, body) -> (status, json_dict)``.
 
     Socket-free so the full routing + error handling is unit-testable without
     binding a port. The ``BaseHTTPRequestHandler`` below is a thin shell over this.
+    ``authorization`` is the request's ``Authorization`` header, checked against
+    ``FUGU_SERVE_API_KEY`` (if set) for everything except ``/health``.
     """
     path = path.split("?", 1)[0].rstrip("/") or "/"
     if method == "GET" and path == "/health":
         return 200, {"status": "ok"}
+    if not _authorized(authorization):
+        return _error(401, "invalid or missing API key", etype="authentication_error")
     if method == "GET" and path == "/v1/models":
         return 200, list_models()
     if method == "POST" and path == "/v1/chat/completions":
@@ -196,7 +222,9 @@ class _FuguHandler(BaseHTTPRequestHandler):
             self.close_connection = True  # the unread body must not be parsed as a request
         else:
             body = self.rfile.read(length) if length else b""
-            status, payload = route(method, self.path, body)
+            status, payload = route(
+                method, self.path, body, self.headers.get("Authorization")
+            )
         data = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -219,6 +247,15 @@ def create_server(host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPSer
     return ThreadingHTTPServer((host, port), _FuguHandler)
 
 
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def main(argv: list[str] | None = None) -> int:
     """``fugu serve`` entry: parse ``--host``/``--port`` and serve forever."""
     parser = argparse.ArgumentParser(prog="fugu serve", description="OpenAI-compatible Fugu endpoint")
@@ -226,6 +263,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args(argv)
 
+    if not os.getenv(API_KEY_ENV) and not _is_loopback(args.host):
+        print(
+            f"warning: serving on {args.host} without {API_KEY_ENV}; anyone who can "
+            "reach this port can spend your provider credits. Set it to require "
+            "'Authorization: Bearer <key>'.",
+            file=sys.stderr,
+            flush=True,
+        )
     httpd = create_server(args.host, args.port)
     print(
         f"open-fugu serving on http://{args.host}:{args.port}  "

@@ -25,6 +25,7 @@ def _mock_mode(monkeypatch):
     # Every serve test runs offline: the coordinators use the mock seams.
     monkeypatch.setenv("FUGU_MOCK", "1")
     monkeypatch.setenv("FUGU_COORDINATOR", "trinity")
+    monkeypatch.delenv("FUGU_SERVE_API_KEY", raising=False)
 
 
 def test_health():
@@ -155,3 +156,22 @@ def test_content_part_arrays_are_flattened_to_text():
 def test_malformed_requests_are_400_not_500(body):
     status, resp = route("POST", "/v1/chat/completions", json.dumps(body).encode())
     assert status == 400 and resp["error"]["type"] == "invalid_request_error"
+
+
+def test_api_key_required_when_configured(monkeypatch):
+    monkeypatch.setenv("FUGU_SERVE_API_KEY", "s3cret")
+    body = json.dumps({"messages": [{"role": "user", "content": "hi"}]}).encode()
+    assert route("POST", "/v1/chat/completions", body)[0] == 401
+    assert route("POST", "/v1/chat/completions", body, "Bearer wrong")[0] == 401
+    assert route("GET", "/v1/models", b"", "Basic s3cret")[0] == 401
+    assert route("POST", "/v1/chat/completions", body, "Bearer s3cret")[0] == 200
+    assert route("GET", "/v1/models", b"", "bearer s3cret")[0] == 200
+    assert route("GET", "/health", b"")[0] == 200  # liveness stays open
+
+
+def test_live_server_checks_authorization_header(live_server, monkeypatch):
+    monkeypatch.setenv("FUGU_SERVE_API_KEY", "s3cret")
+    body = json.dumps({"messages": [{"role": "user", "content": "hi"}]}).encode()
+    hdrs = {"Content-Length": str(len(body))}
+    assert _post(live_server, body, hdrs)[0] == 401
+    assert _post(live_server, body, {**hdrs, "Authorization": "Bearer s3cret"})[0] == 200

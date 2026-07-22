@@ -104,6 +104,9 @@ curl localhost:8000/v1/chat/completions -H 'Content-Type: application/json' \
 ```
 
 Point any OpenAI client at the server: the pool stays hidden, you get one answer back.
+It binds to `127.0.0.1` by default; before exposing it (`--host 0.0.0.0`), set
+`FUGU_SERVE_API_KEY` so every `/v1/*` call must send `Authorization: Bearer <key>`
+(the `api_key` of an OpenAI client), since each request spends your provider credits.
 
 ## Train your own
 
