@@ -2,6 +2,9 @@
 network. (route/conduct without --mock are exercised only for their error path.)"""
 from __future__ import annotations
 
+import sys
+
+from open_fugu import cli
 from open_fugu.cli import main
 
 
@@ -46,3 +49,16 @@ def test_route_real_without_checkpoint_errors_cleanly(capsys, monkeypatch):
 def test_no_command_prints_help(capsys):
     assert main([]) == 0
     assert "usage" in capsys.readouterr().out.lower()
+
+
+def test_script_with_missing_dependency_errors_cleanly(capsys, monkeypatch, tmp_path):
+    # `fugu train`/`fugu eval` on a core-only install: actionable error + exit 1,
+    # not a raw ModuleNotFoundError traceback.
+    script = tmp_path / "needs_torch.py"
+    script.write_text("import definitely_not_installed_pkg_xyz\n")
+    monkeypatch.setattr(cli, "_find_script", lambda name: script)
+    argv_before = list(sys.argv)
+    assert main(["train"]) == 1
+    out = capsys.readouterr().out
+    assert "definitely_not_installed_pkg_xyz" in out and "[train]" in out
+    assert sys.argv == argv_before  # argv restored

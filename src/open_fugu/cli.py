@@ -67,8 +67,18 @@ def _cmd_run_script(name: str, label: str, forward: list[str]) -> int:
         return 1
     # The script reads its config from env knobs and runs its own main() on import
     # as __main__. Forward any extra args through sys.argv so its argparse (if any) sees them.
+    saved_argv = sys.argv
     sys.argv = [str(script), *forward]
-    runpy.run_path(str(script), run_name="__main__")
+    try:
+        runpy.run_path(str(script), run_name="__main__")
+    except ModuleNotFoundError as exc:
+        _print(
+            f"error: fugu {label} needs the '{exc.name}' package, which is not installed. "
+            "Install the training extra with `pip install -e '.[train]'`."
+        )
+        return 1
+    finally:
+        sys.argv = saved_argv
     return 0
 
 
