@@ -38,7 +38,7 @@ serve = []  # the OpenAI-compatible endpoint runs on the Python stdlib (http.ser
 # Optional: route frontier workers through your own provider keys instead of OpenRouter.
 direct = ["langchain", "langchain-anthropic", "langchain-google-genai"]
 viz = ["matplotlib>=3.7"]  # scripts/plot_eval.py — summary chart of a Phase-8 run
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6,<1"]
 
 [project.scripts]
 fugu = "open_fugu.cli:main"
@@ -56,6 +56,12 @@ packages = ["src/open_fugu"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+# Pin the rule set explicitly (ruff's classic defaults). Relying on the implicit
+# default made `ruff check .` start failing (54 findings) as soon as a newer ruff
+# expanded its default selection, breaking CI with no code change.
+select = ["E4", "E7", "E9", "F"]
 
 [tool.ruff.lint.per-file-ignores]
 # Internal research/probe scripts (NOT packaged — the wheel ships only src/open_fugu):
