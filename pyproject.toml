@@ -10,14 +10,19 @@ keywords = ["langchain", "langgraph", "llm", "multi-agent", "reinforcement-learn
 
 # Core deps run anywhere (incl. macOS, no GPU). Heavy training deps live in [train] (RunPod GPU only).
 dependencies = [
-  "langchain-core>=0.3",
-  "langgraph>=0.2",
-  "langchain-openai>=0.2",       # also drives OpenRouter via base_url (reliable timeouts; ChatOpenRouter hangs)
+  # Minimums are the oldest releases the test suite passes on (`uv pip install
+  # --resolution lowest-direct`): langgraph.types.Command needs langgraph 0.3,
+  # get_usage_metadata_callback needs langchain-core 0.3.49. Upper bounds stop the
+  # next major (which has broken these APIs before) from installing untested.
+  "langchain-core>=0.3.49,<2",
+  "langgraph>=0.3,<2",
+  "langchain-openai>=0.2,<2",    # also drives OpenRouter via base_url (reliable timeouts; ChatOpenRouter hangs)
   "httpx>=0.27",
   "pydantic>=2",
   "python-dotenv>=1",
   "tenacity>=8",
-  "datasets>=2",
+  "datasets>=2.19",
+  "huggingface-hub>=0.23",       # imported directly (hf_hub_download for LiveCodeBench shards)
   "sympy>=1.12",
   "math-verify>=0.9",            # symbolic/numeric answer equivalence (math/AIME)
   "antlr4-python3-runtime==4.13.2",  # pinned: math-verify's latex parser needs this exact line
