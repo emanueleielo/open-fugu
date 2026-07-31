@@ -33,11 +33,7 @@ dependencies = [
 train = [
   "torch",
   "transformers>=4.44",
-  "trl>=0.11",
-  "peft>=0.13",
-  "accelerate>=0.34",
   "cma>=3.3",
-  "wandb>=0.18",
 ]
 serve = []  # the OpenAI-compatible endpoint runs on the Python stdlib (http.server) — no extra deps
 # Optional: route frontier workers through your own provider keys instead of OpenRouter.
