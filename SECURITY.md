@@ -4,12 +4,8 @@
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
-Instead, either:
-
-- Email **security@open-fugu.dev** (placeholder — replace with a real address
-  before publishing), or
-- Open a [private security advisory](https://github.com/emanueleielo/open-fugu/security/advisories/new)
-  on GitHub.
+Instead, open a [private security advisory](https://github.com/emanueleielo/open-fugu/security/advisories/new)
+on GitHub (Security tab → "Report a vulnerability").
 
 Include a clear description of the issue, steps to reproduce, and the version
 or commit you tested against. We aim to respond within 5 business days.
