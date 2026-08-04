@@ -90,6 +90,12 @@ fugu route   "<q>"     # via TRINITY
 fugu conduct "<q>"     # via Conductor
 ```
 
+`conduct` (and the `fugu-conductor` model below) needs only `OPENROUTER_API_KEY`.
+`route` (and the bare `fugu` / `fugu-trinity` models, the server's default) runs the
+*trained* TRINITY head, so it also needs the `[train]` extra and a checkpoint from
+`fugu train` in `FUGU_TRINITY_CKPT`; set `FUGU_COORDINATOR=conductor` to make the
+Conductor the default instead. Add `--mock` to either command to run offline.
+
 ```python
 # 2) Library
 from open_fugu.scaffold.conductor import run_conductor
@@ -114,10 +120,17 @@ The faithful **sep-CMA-ES** loop ships as a first-class feature — train a coor
 against *your* pool, no Sakana weights required:
 
 ```bash
-pip install -e ".[train]"     # adds torch + transformers
-fugu train                    # sep-CMA-ES; writes a checkpoint per generation
+pip install -e ".[train]"     # adds torch + transformers + cma
+python -m open_fugu.data.build --out data/poc_batch.jsonl --limit 16   # training batch (downloads from HF)
+fugu train                    # sep-CMA-ES; writes checkpoints/trinity_poc.npy every generation
 fugu eval                     # held-out: coordinator vs each worker vs a per-question oracle
 ```
+
+Both run from a source checkout and spend real API budget (`OPENROUTER_API_KEY`).
+`fugu train` reads its batch from `FUGU_BATCH` (default `data/poc_batch.jsonl`);
+`fugu eval` reads the checkpoint from `FUGU_CKPT` and excludes the training ids in
+`FUGU_TRAIN_BATCH` (default `data/full_batch.jsonl`). Every knob is documented in the
+docstrings of `scripts/run_trinity_poc.py` and `scripts/run_eval.py`.
 
 ## Background — the method we reimplement
 
