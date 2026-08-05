@@ -377,7 +377,10 @@ def run_trinity(
         "final": "",
         "accepted": False,
     }
-    result = graph.invoke(init, config={"recursion_limit": _RECURSION_LIMIT})
+    # One node visit per turn: scale the backstop with max_turns so a larger turn
+    # budget ends via the turn counter, not a GraphRecursionError.
+    limit = max(_RECURSION_LIMIT, max_turns + 5)
+    result = graph.invoke(init, config={"recursion_limit": limit})
     if return_accepted:
         return result["final"], result["accepted"]
     return result["final"]

@@ -163,7 +163,10 @@ def run_plan(
         "cursor": 0,
         "final": FAILURE,
     }
-    result = graph.invoke(init, config={"recursion_limit": _RECURSION_LIMIT})
+    # One node visit per step: scale the backstop with the step budget so a caller
+    # raising max_steps does not hit GraphRecursionError on a valid plan.
+    limit = max(_RECURSION_LIMIT, len(plan) + 5)
+    result = graph.invoke(init, config={"recursion_limit": limit})
     return result["final"]
 
 

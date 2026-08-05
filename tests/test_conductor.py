@@ -9,6 +9,7 @@ from open_fugu.scaffold.conductor import (
     plan_problem,
     run_conductor,
 )
+from open_fugu.scaffold.executor import run_plan
 from open_fugu.scaffold.plan import Plan, Step
 from open_fugu.workers.cost import CallRecord, CostLedger
 
@@ -103,3 +104,15 @@ def test_default_conductor_fn_returns_usable_planner(monkeypatch):
     fn = default_conductor_fn(n_models=4)
     plan = fn("some problem")
     assert plan is not None and len(plan) == 2
+
+
+def test_run_plan_with_large_step_budget_runs_every_step():
+    plan = Plan(steps=tuple(Step(subtask=f"s{i}", model=0, access=()) for i in range(30)))
+    calls: list[str] = []
+
+    def worker_fn(model_index: int, prompt: str) -> str:
+        calls.append(prompt)
+        return f"out{len(calls)}"
+
+    assert run_plan(plan, "q", max_steps=40, worker_fn=worker_fn) == "out30"
+    assert len(calls) == 30

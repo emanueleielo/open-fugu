@@ -185,3 +185,13 @@ def test_cold_verifier_reroute_runs_a_worker():
     # turn0 cold verifier -> rerouted to worker; turn1 verifier ACCEPTs the answer.
     assert roles_run == ["worker", "verifier"]
     assert final == "answer"
+
+
+def test_large_max_turns_ends_on_turn_budget_not_recursion_error():
+    # Always-worker policy never ACCEPTs: the run must stop after max_turns turns.
+    trace: list = []
+    out = run_trinity(
+        "q", lambda obs: (0, "worker"), worker_fn=lambda m, r, p: "draft",
+        max_turns=40, trace=trace,
+    )
+    assert out == "draft" and len(trace) == 40
